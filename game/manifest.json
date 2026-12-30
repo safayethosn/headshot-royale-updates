@@ -1,0 +1,10 @@
+{
+  "app": "headshot-royale",
+  "channel": "game",
+  "version": "1.7.10",
+  "size": 2004590,
+  "sha256": "76e52c087442bd6c393a27c0ac4fe1e386f604c9f60261ace9298e80a5a8ce4d",
+  "url": "bundle-1.7.10.html",
+  "notes": "প্রথম OTA আপডেট টেস্ট: অ্যাডমিন স্পেক্টেট ক্যামেরা + APK ছাড়া আপডেট সিস্টেম চালু হলো।",
+  "sig": "ba8eba3bbc17ab08b40c594c3a00f8b3462e3334dce2e151ac718e0549f55bc3"
+}
