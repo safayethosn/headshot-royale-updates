@@ -1,0 +1,2695 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>HEADSHOT ROYALE ADMIN</title>
+<script>
+// OTA loader: a newer verified admin bundle in IndexedDB replaces this
+// document on launch; a bundle that never booted rolls back. The bundle
+// was sha256+signature verified when downloaded (see OTA section).
+window.__OTA_GATE__=(function(){
+  var BUILTIN="1.3.1";
+  function cmp(a,b){var pa=String(a||"0").split("."),pb=String(b||"0").split(".");
+    for(var i=0;i<3;i++){var d=(parseInt(pa[i],10)||0)-(parseInt(pb[i],10)||0);if(d)return d;}return 0;}
+  function ls(k){try{return localStorage.getItem(k)||"";}catch(e){return "";}}
+  function setLs(k,v){try{localStorage.setItem(k,v);}catch(e){}}
+  function delLs(k){try{localStorage.removeItem(k);}catch(e){}}
+  function idbGet(key){return new Promise(function(resolve){
+    try{
+      var req=indexedDB.open("br-ota",1);
+      req.onupgradeneeded=function(){req.result.createObjectStore("kv");};
+      req.onsuccess=function(){
+        var get=req.result.transaction("kv").objectStore("kv").get(key);
+        get.onsuccess=function(){resolve(get.result||null);};
+        get.onerror=function(){resolve(null);};
+      };
+      req.onerror=function(){resolve(null);};
+    }catch(e){resolve(null);}
+  });}
+  function idbSet(key,value){return new Promise(function(resolve){
+    try{
+      var req=indexedDB.open("br-ota",1);
+      req.onupgradeneeded=function(){req.result.createObjectStore("kv");};
+      req.onsuccess=function(){
+        var store=req.result.transaction("kv","readwrite").objectStore("kv");
+        var op=value?store.put(value,key):store.delete(key);
+        op.onsuccess=function(){resolve();};op.onerror=function(){resolve();};
+      };
+      req.onerror=function(){resolve();};
+    }catch(e){resolve();}
+  });}
+  if(window.__OTA_RUNNING__)return Promise.resolve(false);
+  return idbGet("admin:active").then(function(active){
+    if(!active||cmp(active.version,BUILTIN)<=0)return false;
+    if(ls("br-ota-admin-bad")===active.version)return false;
+    var pending=ls("br-ota-admin-pending");
+    var attempts=parseInt(ls("br-ota-admin-attempts")||"0",10)||0;
+    if(pending===active.version&&attempts>=1&&ls("br-ota-admin-boot-ok")!==active.version){
+      setLs("br-ota-admin-bad",active.version);
+      delLs("br-ota-admin-pending");delLs("br-ota-admin-attempts");
+      return idbGet("admin:previous").then(function(prev){
+        var keep=prev&&cmp(prev.version,BUILTIN)>0?prev:null;
+        return idbSet("admin:active",keep).then(function(){
+          return idbSet("admin:previous",null);
+        }).then(function(){
+          if(!keep)return false;
+          setLs("br-ota-admin-attempts","1");
+          var marker='<script>window.__OTA_RUNNING__='+JSON.stringify(keep.version)
+            +';window.__OTA_VERSION__='+JSON.stringify(keep.version)+';<\/script>';
+          document.open();
+          document.write(/<\/head>\s*<body/.test(keep.html)
+            ?keep.html.replace(/<\/head>(?=\s*<body)/,marker+"</head>"):marker+keep.html);
+          document.close();
+          return true;
+        });
+      });
+    }
+    setLs("br-ota-admin-attempts",String(attempts+1));
+    var marker='<script>window.__OTA_RUNNING__='+JSON.stringify(active.version)
+      +';window.__OTA_VERSION__='+JSON.stringify(active.version)+';<\/script>';
+    document.open();
+    document.write(/<\/head>\s*<body/.test(active.html)
+      ?active.html.replace(/<\/head>(?=\s*<body)/,marker+"</head>"):marker+active.html);
+    document.close();
+    return true;
+  }).catch(function(){return false;});
+})();
+</script>
+<style>
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  body{margin:0;font-family:system-ui,sans-serif;background:#14101f;color:#f5f2e8;padding:14px 14px 90px}
+  h1{font-size:22px;margin:4px 0 2px}
+  .sub{color:#b8b0c8;font-size:13px;font-weight:600}
+  .card{background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);border-radius:16px;padding:14px;margin-top:12px}
+  .card h2{margin:0 0 8px;font-size:16px}
+  input,select,textarea{width:100%;border:1px solid rgba(255,255,255,.22);background:rgba(0,0,0,.45);color:#fff;border-radius:12px;padding:11px 12px;font-weight:700;font-size:15px;margin-top:8px;outline:none}
+  input:focus,textarea:focus{border-color:#f5a623}
+  button{border:0;border-radius:12px;padding:12px 14px;font-weight:900;font-size:15px;color:#fff;background:#3a3350;cursor:pointer}
+  button:active{transform:scale(.98)}
+  button:disabled{opacity:.45}
+  .primary{background:linear-gradient(90deg,#dc2626,#e11d48);width:100%;margin-top:10px}
+  .amber{background:#f5a623;color:#1a1206}
+  .green{background:#059669}.sky{background:#0284c7}.red{background:#b91c1c}
+  .row{display:flex;gap:8px}.row>*{flex:1}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .stat{background:rgba(0,0,0,.4);border-radius:14px;padding:12px;text-align:center}
+  .stat b{display:block;font-size:24px;color:#fbbf24}
+  .stat span{font-size:12px;font-weight:800;color:#b8b0c8}
+  .tabs{position:fixed;left:0;right:0;bottom:0;display:flex;background:rgba(10,8,18,.97);border-top:1px solid rgba(255,255,255,.14);padding:6px 4px calc(6px + env(safe-area-inset-bottom))}
+  .tabs button{flex:1;background:none;font-size:10px;padding:8px 1px;color:#b8b0c8;border-radius:10px;white-space:nowrap}
+  .tabs button.on{background:linear-gradient(90deg,#dc2626,#e11d48);color:#fff}
+  .item{display:flex;align-items:center;gap:10px;background:rgba(0,0,0,.35);border-radius:12px;padding:9px 10px;margin-top:8px}
+  .sw{width:38px;height:38px;border-radius:10px;flex-shrink:0;border:2px solid rgba(255,255,255,.3)}
+  .grow{flex:1;min-width:0}.grow b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .grow span{font-size:12px;color:#b8b0c8;font-weight:700}
+  .small{padding:8px 10px;font-size:13px;border-radius:9px}
+  #toast{position:fixed;left:50%;top:16px;transform:translateX(-50%);background:#000d;border:1px solid #f5a623;color:#fff;font-weight:900;padding:10px 16px;border-radius:12px;display:none;z-index:99;max-width:92vw;text-align:center}
+  .warn{background:rgba(245,166,35,.14);border:1px solid rgba(245,166,35,.4);color:#fde68a;border-radius:12px;padding:10px 12px;font-size:13px;font-weight:700;margin-top:12px}
+  label{font-size:12px;font-weight:900;color:#b8b0c8;display:block;margin-top:8px}
+  input[type=color]{height:48px;padding:3px}
+  .badge{background:#dc2626;border-radius:4px;padding:1px 5px;font-size:10px;font-weight:900}
+  .ic{width:20px;height:20px;vertical-align:-4px;flex-shrink:0}
+  .ic.lg{width:26px;height:26px}.ic.sm{width:16px;height:16px;vertical-align:-3px}
+  h2 .ic{color:#f5a623}
+  .tabs button .ic{display:block;margin:0 auto 2px;width:22px;height:22px}
+  #sheetWrap{position:fixed;inset:0;background:rgba(0,0,0,.62);z-index:90;display:none;align-items:flex-end;justify-content:center}
+  #sheet{background:#1d1830;border:1px solid rgba(255,255,255,.18);border-bottom:0;border-radius:20px 20px 0 0;width:100%;max-width:560px;max-height:88dvh;overflow-y:auto;padding:16px 16px calc(18px + env(safe-area-inset-bottom))}
+  #sheet h3{margin:0 0 4px;font-size:17px}
+  .sheetHead{display:flex;align-items:center;gap:8px}
+  .sheetHead h3{flex:1}
+  .xbtn{background:rgba(255,255,255,.1);border-radius:10px;padding:7px 10px}
+  .menuBtn{display:flex;align-items:center;gap:10px;width:100%;text-align:left;margin-top:8px;background:rgba(255,255,255,.07)}
+  .menuBtn .ic{color:#f5a623}
+  .chipRow{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+  .chip{padding:7px 11px;font-size:12px;border-radius:99px;background:rgba(255,255,255,.09)}
+  .chip.on{background:#f5a623;color:#1a1206}
+  .grid3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
+  .tog{display:flex;align-items:center;gap:10px;width:100%;text-align:left;margin-top:8px;background:rgba(255,255,255,.06)}
+  .tog .pill{margin-left:auto;width:46px;height:26px;border-radius:99px;background:rgba(255,255,255,.18);position:relative;flex-shrink:0}
+  .tog .pill::after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff;transition:left .15s}
+  .tog.on .pill{background:#059669}.tog.on .pill::after{left:23px}
+  .tabs button{font-size:9.5px}
+  #specMap{width:100%;aspect-ratio:1;border-radius:16px;border:1px solid rgba(255,255,255,.18);display:block}
+  .specStage{position:relative;margin-top:10px;border-radius:16px;overflow:hidden;border:1px solid rgba(255,255,255,.18)}
+  #spec3d{width:100%;aspect-ratio:16/9;display:block;touch-action:none}
+  #specMini{position:absolute;left:8px;bottom:8px;width:104px;aspect-ratio:1;border-radius:12px;border:1px solid rgba(255,255,255,.3);display:block}
+  .specTag{position:absolute;display:flex;align-items:center;gap:4px;background:rgba(0,0,0,.62);border-radius:99px;padding:4px 10px;font-size:11px;font-weight:900;pointer-events:none}
+  .specReason{display:block;font-size:11px;font-weight:900;color:#fcd34d}
+  button:disabled{cursor:not-allowed}
+  .otaBar{height:10px;border-radius:99px;background:rgba(0,0,0,.6);overflow:hidden;margin-top:8px}
+  .otaBar i{display:block;height:100%;background:#34d399;border-radius:99px;transition:width .2s}
+  .hpbar{height:12px;border-radius:99px;background:rgba(0,0,0,.6);overflow:hidden;margin-top:8px}
+  .hpbar i{display:block;height:100%;border-radius:99px;background:#34d399;transition:width .3s}
+  .hpbar i.low{background:#ef4444}
+  .dot{width:10px;height:10px;border-radius:50%;flex-shrink:0}
+  .chip2{display:inline-block;padding:3px 9px;border-radius:99px;font-size:11px;font-weight:900;margin:0 4px 4px 0}
+  .liveDot{color:#34d399;font-weight:900}
+</style>
+</head>
+<body>
+<div id="toast"></div>
+<div id="sheetWrap"><div id="sheet" role="dialog" aria-modal="true"></div></div>
+<div id="app"></div>
+<script>
+"use strict";
+function sha256Sync(input) {
+  const K = [
+    0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+    0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+    0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+    0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+    0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+    0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+    0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+    0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
+  ];
+  let h0 = 0x6a09e667, h1 = 0xbb67ae85, h2 = 0x3c6ef372, h3 = 0xa54ff53a;
+  let h4 = 0x510e527f, h5 = 0x9b05688c, h6 = 0x1f83d9ab, h7 = 0x5be0cd19;
+  const bytes = new TextEncoder().encode(input);
+  const bitLen = bytes.length * 8;
+  const padded = new Uint8Array(((bytes.length + 9 + 63) >> 6) << 6);
+  padded.set(bytes);
+  padded[bytes.length] = 0x80;
+  const dv = new DataView(padded.buffer);
+  dv.setUint32(padded.length - 4, bitLen >>> 0);
+  dv.setUint32(padded.length - 8, Math.floor(bitLen / 4294967296));
+  const w = new Uint32Array(64);
+  const rotr = (x, n) => (x >>> n) | (x << (32 - n));
+  for (let chunk = 0; chunk < padded.length; chunk += 64) {
+    for (let i = 0; i < 16; i++) w[i] = dv.getUint32(chunk + i * 4);
+    for (let i = 16; i < 64; i++) {
+      const s0 = rotr(w[i - 15], 7) ^ rotr(w[i - 15], 18) ^ (w[i - 15] >>> 3);
+      const s1 = rotr(w[i - 2], 17) ^ rotr(w[i - 2], 19) ^ (w[i - 2] >>> 10);
+      w[i] = (w[i - 16] + s0 + w[i - 7] + s1) >>> 0;
+    }
+    let a = h0, b = h1, c = h2, d = h3, e = h4, f = h5, g = h6, h = h7;
+    for (let i = 0; i < 64; i++) {
+      const S1 = rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25);
+      const ch = (e & f) ^ (~e & g);
+      const t1 = (h + S1 + ch + K[i] + w[i]) >>> 0;
+      const S0 = rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22);
+      const maj = (a & b) ^ (a & c) ^ (b & c);
+      const t2 = (S0 + maj) >>> 0;
+      h = g; g = f; f = e; e = (d + t1) >>> 0;
+      d = c; c = b; b = a; a = (t1 + t2) >>> 0;
+    }
+    h0 = (h0 + a) >>> 0; h1 = (h1 + b) >>> 0; h2 = (h2 + c) >>> 0; h3 = (h3 + d) >>> 0;
+    h4 = (h4 + e) >>> 0; h5 = (h5 + f) >>> 0; h6 = (h6 + g) >>> 0; h7 = (h7 + h) >>> 0;
+  }
+  return [h0, h1, h2, h3, h4, h5, h6, h7].map((x) => x.toString(16).padStart(8, "0")).join("");
+}
+
+function redeemHash(code){let h=sha256Sync("br-redeem-v2:"+code.trim().toUpperCase());
+  for(let i=0;i<4000;i++)h=sha256Sync(h+":br-redeem");return h;}
+function hashSecret(secret,salt){let h=sha256Sync(salt+":"+secret);for(let i=0;i<4000;i++)h=sha256Sync(h+":"+salt);return h;}
+const normCode=c=>c.trim().toUpperCase().replace(/[^A-Z0-9]/g,"");
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+// HEADSHOT ROYALE own SVG icon set (same drawings as the game)
+const ICON_PATHS={
+ gift:'<path d="M8 20h32v22H8zM6 13h36v7H6zM24 13v29"/><path d="M24 13c-6 0-9-2.6-9-5.6C15 4.6 17 3 19 3c3.4 0 5 4.4 5 10Zm0 0c6 0 9-2.6 9-5.6C33 4.6 31 3 29 3c-3.4 0-5 4.4-5 10Z"/>',
+ dots:'<circle cx="11" cy="24" r="4" fill="currentColor" stroke="none"/><circle cx="24" cy="24" r="4" fill="currentColor" stroke="none"/><circle cx="37" cy="24" r="4" fill="currentColor" stroke="none"/>',
+ home:'<path d="M8 22L24 8l16 14M13 19v21h22V19M20 40V29h8v11"/>',
+ users:'<circle cx="17" cy="17" r="6"/><path d="M5 40c1-7 6-10 12-10s11 3 12 10M31 12a6 6 0 0 1 0 11M36 30c4 1 6.4 4 7 10"/>',
+ palette:'<path d="M24 5a19 19 0 1 0 0 38c3 0 4-2 4-4.4 0-2.8 2-4.6 5-4.6h3a8 8 0 0 0 8-8C44 14.6 35 5 24 5Z"/><circle cx="15" cy="18" r="2.6" fill="currentColor" stroke="none"/><circle cx="25" cy="13" r="2.6" fill="currentColor" stroke="none"/><circle cx="34" cy="20" r="2.6" fill="currentColor" stroke="none"/><circle cx="15" cy="30" r="2.6" fill="currentColor" stroke="none"/>',
+ party:'<path d="M10 40L24 12l14 28-9-4-5 6-5-6Z"/><path d="M24 12V5M14 14l-5-5M34 14l5-5"/>',
+ ticket:'<path d="M6 15a4 4 0 0 1 4-4h28a4 4 0 0 1 4 4v5a5 5 0 0 0 0 10v3a4 4 0 0 1-4 4H10a4 4 0 0 1-4-4v-3a5 5 0 0 0 0-10Z"/><path d="M30 14v20" stroke-dasharray="3 4"/>',
+ sync:'<path d="M40 24a16 16 0 1 1-4.7-11.3M40 5v9h-9"/>',
+ globe:'<circle cx="24" cy="24" r="18"/><path d="M6 24h36M24 6c5 5 7.4 11 7.4 18S29 37 24 42c-5-5-7.4-11-7.4-18S19 11 24 6Z"/>',
+ close:'<circle cx="24" cy="24" r="18"/><path d="M17 17l14 14M31 17L17 31"/>',
+ check:'<path d="M9 25l10 10L39 13"/>',
+ coin:'<circle cx="24" cy="24" r="17"/><circle cx="24" cy="24" r="10" stroke-dasharray="4 4"/><path d="M24 18v12M20.5 20.5h5a2.5 2.5 0 0 1 0 5h-3a2.5 2.5 0 0 0 0 5h5"/>',
+ diamond:'<path d="M14 8h20l7 11-17 21L7 19Z"/><path d="M7 19h34M14 8l10 11L34 8M24 19v21"/>',
+ crown:'<path d="M7 36L4 15l11 8 9-14 9 14 11-8-3 21Z"/><path d="M8 42h32"/>',
+ trophy:'<path d="M14 6h20v12a10 10 0 0 1-20 0Z"/><path d="M14 10H7a7 7 0 0 0 8 8M34 10h7a7 7 0 0 1-8 8M24 28v7M15 42h18M19 35h10l1.5 7h-13Z"/>',
+ chart:'<path d="M8 6v34h34"/><path d="M16 34V22M26 34V14M36 34V26"/>',
+ mega:'<path d="M8 20v8h6l20 10V10L14 20Z"/><path d="M16 28v10a3 3 0 0 0 6 0v-7M40 18a8 8 0 0 1 0 12"/>',
+ wrench:'<path d="M30 6a10 10 0 0 0-9 14L8 33a5 5 0 0 0 7 7l13-13a10 10 0 0 0 14-9l-8 8-7-2-2-7Z"/>',
+ gamepad:'<path d="M14 14h20a12 12 0 0 1 11 16c-1.4 4-6 5.4-9.4 2.6L31 28H17l-4.6 4.6C9 35.4 4.4 34 3 30A12 12 0 0 1 14 14Z"/><path d="M14 20v8M10 24h8"/><circle cx="33" cy="21" r="2" fill="currentColor" stroke="none"/><circle cx="38" cy="26" r="2" fill="currentColor" stroke="none"/>',
+ ban:'<circle cx="24" cy="24" r="18"/><path d="M12 12l24 24"/>',
+ mute:'<path d="M8 19v10h7l12 9V10L15 19Z"/><path d="M33 18l10 12M43 18L33 30"/>',
+ key:'<circle cx="16" cy="32" r="9"/><path d="M22 26L40 8M33 15l6 6M27 21l5 5"/>',
+ shield:'<path d="M24 5l15 5v12c0 10-6.4 17.4-15 21C15.4 39.4 9 32 9 22V10Z"/><path d="M17 24l5 5 9-10"/>',
+ mail:'<rect x="6" y="11" width="36" height="26" rx="3"/><path d="M7 13l17 13L41 13"/>',
+ copy:'<path d="M16 16h24v26H16zM32 16V8a2 2 0 0 0-2-2H10a2 2 0 0 0-2 2v24a2 2 0 0 0 2 2h6"/>',
+ save:'<path d="M10 6h24l8 8v28H10Z"/><path d="M16 6v12h20V6M16 42V28h20v14"/>',
+ scroll:'<path d="M14 6h24v30a6 6 0 0 1-6 6H14z"/><path d="M14 6a6 6 0 0 0 0 12h24M20 24h12M20 31h12"/>',
+ star:'<path d="M24 5l5.6 12.4L43 19l-10 9 2.8 13.4L24 34.6 12.2 41.4 15 28 5 19l13.4-1.6Z" fill="currentColor" stroke="none"/>',
+ flame:'<path d="M24 3c2 8 12 12 12 24a12 12 0 0 1-24 0c0-6 3-10 6-14 1 3 2.4 4.6 4 6-.4-6 .4-11.4 2-16Z" fill="currentColor" stroke="none"/>',
+ warn:'<path d="M24 6L44 40H4Z"/><path d="M24 19v10"/><circle cx="24" cy="34" r="2" fill="currentColor" stroke="none"/>',
+ search:'<circle cx="21" cy="21" r="12"/><path d="M30 30l12 12"/>',
+ gear:'<circle cx="24" cy="24" r="6"/><path d="M24 5v7M24 36v7M5 24h7M36 24h7M10.5 10.5l5 5M32.5 32.5l5 5M37.5 10.5l-5 5M15.5 32.5l-5 5"/>',
+ bolt:'<path d="M27 3L10 27h11l-3 18L36 20H24Z" fill="currentColor" stroke="none"/>',
+ cart:'<path d="M5 8h5l4 24h24l4-17H12"/><circle cx="16" cy="40" r="3"/><circle cx="35" cy="40" r="3"/>',
+ clock:'<circle cx="24" cy="24" r="18"/><path d="M24 13v11l8 5"/>',
+ lock:'<path d="M13 21h22v20H13zM17 21v-5a7 7 0 0 1 14 0v5"/><circle cx="24" cy="30" r="3" fill="currentColor" stroke="none"/>',
+ map:'<path d="M16 7L6 11v30l10-4 16 4 10-4V7l-10 4Z"/><path d="M16 7v30M32 11v30"/>',
+ scope:'<circle cx="24" cy="24" r="13"/><path d="M24 4v10M24 34v10M4 24h10M34 24h10"/><circle cx="24" cy="24" r="2.2" fill="currentColor" stroke="none"/>',
+ eye:'<path d="M4 24c5-9 12-14 20-14s15 5 20 14c-5 9-12 14-20 14S9 33 4 24Z"/><circle cx="24" cy="24" r="7"/><circle cx="24" cy="24" r="2.4" fill="currentColor" stroke="none"/>',
+ gun:'<path d="M4 20h26l14-4v7l-12 3v6h-7l-2-6H12l-2 9H5l2-9H4Z"/><path d="M18 14h9v6h-9z"/>',
+ pet:'<circle cx="15" cy="15" r="5"/><circle cx="33" cy="15" r="5"/><path d="M24 20c8 0 14 6 14 12.4C38 39 31.6 43 24 43S10 39 10 32.4C10 26 16 20 24 20Z"/>',
+ prev:'<path d="M12 10v28"/><path d="M38 12L20 24l18 12Z" fill="currentColor" stroke="none"/>',
+ next:'<path d="M36 10v28"/><path d="M10 12l18 12-18 12Z" fill="currentColor" stroke="none"/>',
+ plist:'<path d="M18 13h22M18 24h22M18 35h22"/><circle cx="9" cy="13" r="2.6" fill="currentColor" stroke="none"/><circle cx="9" cy="24" r="2.6" fill="currentColor" stroke="none"/><circle cx="9" cy="35" r="2.6" fill="currentColor" stroke="none"/>',
+ orbit:'<circle cx="24" cy="24" r="6" fill="currentColor" stroke="none"/><ellipse cx="24" cy="24" rx="19" ry="8" transform="rotate(-18 24 24)"/><circle cx="40" cy="15" r="3" fill="currentColor" stroke="none"/>',
+};
+function ic(name,cls){return '<svg class="ic '+(cls||"")+'" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+(ICON_PATHS[name]||"")+"</svg>";}
+// ---- in-page sheets (Android WebView has no prompt/alert/confirm) ----
+function openSheet(html,bind){
+  const w=$("sheetWrap"),sh=$("sheet");
+  sh.innerHTML=html;w.style.display="flex";
+  w.onclick=e=>{if(e.target===w)closeSheet();};
+  const x=sh.querySelector("[data-close]");if(x)x.onclick=closeSheet;
+  if(bind)bind(sh);
+}
+function closeSheet(){$("sheetWrap").style.display="none";$("sheet").innerHTML="";}
+function sheetHead(icon,title){return '<div class="sheetHead">'+ic(icon,"lg")+"<h3>"+title+'</h3><button class="xbtn" data-close aria-label="বন্ধ করো">'+ic("close")+"</button></div>";}
+function confirmSheet(msg,okLabel,onOk){
+  openSheet(sheetHead("warn","নিশ্চিত তো?")+'<p class="sub" style="margin:8px 0">'+msg+'</p><div class="row"><button data-close>না, থাক</button><button class="red" id="cfOk">'+okLabel+"</button></div>",
+    sh=>{sh.querySelector("#cfOk").onclick=()=>{closeSheet();onOk();};});
+}
+function infoSheet(icon,title,bodyHtml){
+  openSheet(sheetHead(icon,title)+'<div style="margin-top:8px">'+bodyHtml+'</div><button class="primary" data-close>ঠিক আছে</button>');
+}
+function cfg(){try{return JSON.parse(db.gameConfig||"{}");}catch(e){return {};}}
+function saveCfg(patch){
+  snapshotHistory();
+  const c={...cfg(),...patch};
+  db.gameConfig=JSON.stringify(c);audit("game_control","","");save();autoPublish();
+  return c;
+}
+function saveOf(a){try{return JSON.parse(a.saveJson||"{}");}catch(e){return {};}}
+function levelOf(sv){return 1+Math.floor(((sv.matches||0)*20+(sv.xp||0))/100);}
+let toastT=0;
+function toast(m){const t=$("toast");t.textContent=m;t.style.display="block";clearTimeout(toastT);toastT=setTimeout(()=>t.style.display="none",3200);}
+function clipCopy(text){
+  if(window.AndroidClip){AndroidClip.copy(text);return;}
+  if(navigator.clipboard)navigator.clipboard.writeText(text).then(()=>toast("কপি হয়েছে!"));
+}
+function clipPaste(){return window.AndroidClip?AndroidClip.paste():"";}
+
+let db=null;         // imported game db
+let me=null;         // logged-in admin username
+let tab="dash";
+try{const raw=localStorage.getItem("br-admin-db");if(raw)db=JSON.parse(raw);}catch(e){}
+try{me=localStorage.getItem("br-admin-me")||null;}catch(e){}
+if(me&&(!db||!db.accounts[me]||!db.accounts[me].isAdmin))me=null;
+
+function save(){try{localStorage.setItem("br-admin-db",JSON.stringify(db));}catch(e){toast("সেভ করা যাচ্ছে না");}}
+function content(){
+  try{const o=JSON.parse(db.customContent||"{}");
+    return {items:o.items||[],events:o.events||[],redeem:o.redeem||[]};}
+  catch(e){return {items:[],events:[],redeem:[]};}
+}
+function snapshotHistory(){
+  try{
+    const h=JSON.parse(localStorage.getItem("br-admin-history")||"[]");
+    h.push({at:Date.now(),customContent:db.customContent||"{}",gameConfig:db.gameConfig||"{}"});
+    localStorage.setItem("br-admin-history",JSON.stringify(h.slice(-5)));
+  }catch(e){}
+}
+function saveContent(c){snapshotHistory();db.customContent=JSON.stringify(c);save();autoPublish();}
+function audit(action,target,detail){
+  db.auditLog=[...(db.auditLog||[]),{admin:me,action,target:target||"",detail:detail||"",at:Date.now()}].slice(-300);
+}
+function exportCode(){return "BRDB1."+btoa(unescape(encodeURIComponent(JSON.stringify(db))));}
+function importCode(code){
+  const body=code.trim().replace(/^BRDB1\./,"");
+  const next=JSON.parse(decodeURIComponent(escape(atob(body))));
+  if(!next||typeof next.accounts!=="object")throw new Error("bad");
+  db=next;save();
+}
+
+// ---- publish to the game: signed versioned bundle, ALL brokers ----
+// Old bug: one non-retained message on the first reachable broker; the
+// game only got it if online on that same broker at that second, and
+// EMQX never delivers retained messages to late subscribers. Now every
+// save auto-publishes a signed bundle retained to every broker, this app
+// stays connected while open and answers the game's content requests,
+// and online games gossip the bundle to each other. The game fetches on
+// login / lobby / "নতুন জিনিস চেক করো" and caches it for offline.
+const BROKERS=["wss://broker.emqx.io:8084/mqtt","wss://broker.hivemq.com:8884/mqtt","wss://test.mosquitto.org:8081/mqtt"];
+const contentTopic=()=>"brgame/v1/content/"+sha256Sync("br-content:published").slice(0,24);
+const contentReqTopic=()=>"brgame/v1/contentreq/"+sha256Sync("br-content:request").slice(0,24);
+// signature key = admin claim-key hash (same constant the game verifies
+// with; the claim key itself and passwords never cross the relay)
+const CONTENT_SIG_KEY="e699cfc4586462c2ce981a6049cf3a6e869f115f6fc0a31a5449581062289725";
+let publishState={status:"idle",at:0,brokers:0};
+try{const ps=JSON.parse(localStorage.getItem("br-admin-publish")||"null");if(ps)publishState=ps;}catch(e){}
+
+// ---- OTA updates without a new APK (admin channel) ----
+// Same design as the game: signed manifest (server first, then the
+// public GitHub updates repo), sha256-verified bundle in IndexedDB,
+// applied on restart by the head loader, automatic rollback if the
+// new bundle fails to boot. Admin data (br-admin-db) is untouched.
+const ADMIN_BUILTIN_VERSION="1.3.1";
+const ADMIN_VERSION=window.__OTA_VERSION__||ADMIN_BUILTIN_VERSION;
+const OTA_GITHUB_MANIFEST_ADMIN="https://raw.githubusercontent.com/safayethosn/headshot-royale-updates/main/admin/manifest.json";
+let otaManifest=null,otaProgress=-1,otaReady=false,otaStatus="",otaAutoChecked=false;
+function otaVersionCmp(a,b){
+  const pa=String(a||"0").split("."),pb=String(b||"0").split(".");
+  for(let i=0;i<3;i++){const d=(parseInt(pa[i],10)||0)-(parseInt(pb[i],10)||0);if(d)return d;}
+  return 0;
+}
+function otaSizeText(bytes){
+  return bytes<1024*1024?Math.round(bytes/1024)+" KB":(bytes/1048576).toFixed(1)+" MB";
+}
+function otaManifestSig(m){
+  return sha256Sync("br-ota:"+CONTENT_SIG_KEY+":"+m.app+":"+m.channel+":"+m.version
+    +":"+m.size+":"+m.sha256+":"+m.url);
+}
+function otaVerifyManifest(raw,channel,source){
+  if(!raw||typeof raw!=="object")return null;
+  const m={app:String(raw.app||""),channel:String(raw.channel||""),
+    version:String(raw.version||""),size:Number(raw.size)||0,
+    sha256:String(raw.sha256||"").toLowerCase(),url:String(raw.url||""),
+    notes:String(raw.notes||"").slice(0,300),sig:String(raw.sig||""),source};
+  if(m.app!=="headshot-royale"||m.channel!==channel)return null;
+  if(!/^\d+\.\d+\.\d+$/.test(m.version))return null;
+  if(m.size<10000||m.size>6000000)return null;
+  if(!/^[0-9a-f]{64}$/.test(m.sha256))return null;
+  if(!m.url||/^(javascript|data):/i.test(m.url))return null;
+  if(m.sig!==otaManifestSig(m))return null; // forged manifest rejected
+  return m;
+}
+function otaIdbGet(key){
+  return new Promise(resolve=>{
+    try{
+      const req=indexedDB.open("br-ota",1);
+      req.onupgradeneeded=()=>req.result.createObjectStore("kv");
+      req.onsuccess=()=>{
+        const get=req.result.transaction("kv").objectStore("kv").get(key);
+        get.onsuccess=()=>resolve(get.result||null);
+        get.onerror=()=>resolve(null);
+      };
+      req.onerror=()=>resolve(null);
+    }catch(e){resolve(null);}
+  });
+}
+function otaIdbSet(key,value){
+  return new Promise(resolve=>{
+    try{
+      const req=indexedDB.open("br-ota",1);
+      req.onupgradeneeded=()=>req.result.createObjectStore("kv");
+      req.onsuccess=()=>{
+        const store=req.result.transaction("kv","readwrite").objectStore("kv");
+        const op=value?store.put(value,key):store.delete(key);
+        op.onsuccess=()=>resolve();op.onerror=()=>resolve();
+      };
+      req.onerror=()=>resolve();
+    }catch(e){resolve();}
+  });
+}
+async function otaCheck(manual){
+  const sources=[];
+  const server=(localStorage.getItem("br-server-url")||"https://headshot-royale.onrender.com").replace(/\/$/,"");
+  if(server)sources.push(server+"/update/manifest?app=admin");
+  sources.push(OTA_GITHUB_MANIFEST_ADMIN);
+  if(manual){otaStatus="আপডেট খুঁজছি…";if(tab==="sync")render();}
+  for(const url of sources){
+    try{
+      const ctrl=new AbortController();
+      const timer=setTimeout(()=>ctrl.abort(),9000);
+      const res=await fetch(url,{cache:"no-store",signal:ctrl.signal});
+      clearTimeout(timer);
+      if(!res.ok)continue;
+      const m=otaVerifyManifest(await res.json(),"admin",url);
+      if(m&&otaVersionCmp(m.version,ADMIN_VERSION)>0
+        &&localStorage.getItem("br-ota-admin-bad")!==m.version){
+        otaManifest=m;
+        otaStatus="নতুন আপডেট v"+m.version+" পাওয়া গেছে ("+otaSizeText(m.size)+")";
+        if(!manual)toast("অ্যাডমিন অ্যাপের নতুন আপডেট v"+m.version+" এসেছে — সিঙ্ক ট্যাবে দেখো");
+        if(tab==="sync"||tab==="dash")render();
+        return m;
+      }
+      if(m){if(manual){otaStatus="তুমি সর্বশেষ সংস্করণেই আছো (v"+ADMIN_VERSION+")";if(tab==="sync")render();}return null;}
+    }catch(e){/* next source */}
+  }
+  if(manual){otaStatus="আপডেট খোঁজা যায়নি — নেট/সার্ভার দেখো। এখন v"+ADMIN_VERSION;if(tab==="sync")render();}
+  return null;
+}
+async function otaDownload(){
+  if(!otaManifest||otaProgress>=0)return;
+  const manifest=otaManifest;
+  const url=new URL(manifest.url,manifest.source).toString();
+  otaProgress=0;otaStatus="";render();
+  let buf=new Uint8Array(0);
+  const concat=(a,b)=>{const o=new Uint8Array(a.length+b.length);o.set(a);o.set(b,a.length);return o;};
+  for(let attempt=0;attempt<4&&buf.length<manifest.size;attempt++){
+    try{
+      const headers={};
+      if(buf.length>0)headers.Range="bytes="+buf.length+"-";
+      const res=await fetch(url,{cache:"no-store",headers});
+      if(!res.ok&&res.status!==206)throw new Error(String(res.status));
+      if(buf.length>0&&res.status===200)buf=new Uint8Array(0);
+      const reader=res.body&&res.body.getReader?res.body.getReader():null;
+      if(!reader){
+        const all=new Uint8Array(await res.arrayBuffer());
+        buf=buf.length?concat(buf,all):all;
+      }else{
+        for(;;){
+          const chunk=await reader.read();
+          if(chunk.done)break;
+          if(chunk.value){
+            buf=concat(buf,chunk.value);
+            otaProgress=Math.min(100,Math.round(buf.length/manifest.size*100));
+            const bar=$("otaBarFill"),pct=$("otaPct");
+            if(bar)bar.style.width=otaProgress+"%";
+            if(pct)pct.textContent="ডাউনলোড হচ্ছে… "+otaProgress+"%";
+          }
+        }
+      }
+    }catch(e){
+      await new Promise(r=>setTimeout(r,1200*(attempt+1)));
+    }
+  }
+  otaProgress=-1;
+  if(buf.length!==manifest.size){
+    otaStatus="ডাউনলোড শেষ হয়নি ("+Math.round(buf.length/1024)+"/"
+      +Math.round(manifest.size/1024)+" KB)। নেট ঠিক হলে আবার চেষ্টা করো।";
+    render();return;
+  }
+  const html=new TextDecoder().decode(buf);
+  if(sha256Sync(html)!==manifest.sha256){
+    otaStatus="আপডেট ফাইলটা মেলেনি (sha256) — পুরনো সংস্করণই চলবে।";
+    render();return;
+  }
+  const current=await otaIdbGet("admin:active");
+  if(current&&otaVersionCmp(current.version,ADMIN_BUILTIN_VERSION)>0)
+    await otaIdbSet("admin:previous",current);
+  await otaIdbSet("admin:active",{version:manifest.version,sha256:manifest.sha256,html});
+  try{
+    localStorage.setItem("br-ota-admin-pending",manifest.version);
+    localStorage.setItem("br-ota-admin-attempts","0");
+    if(localStorage.getItem("br-ota-admin-bad")===manifest.version)
+      localStorage.removeItem("br-ota-admin-bad");
+  }catch(e){}
+  otaReady=true;
+  otaStatus="v"+manifest.version+" ডাউনলোড হয়েছে ✓ রিস্টার্ট করলেই চালু হবে। ডেটা থাকবে।";
+  audit("ota_download",manifest.version,"");save();
+  render();
+}
+function otaMarkBooted(){
+  try{
+    localStorage.setItem("br-ota-admin-boot-ok",ADMIN_VERSION);
+    if(localStorage.getItem("br-ota-admin-pending")===ADMIN_VERSION)
+      localStorage.removeItem("br-ota-admin-pending");
+  }catch(e){}
+}
+// publish a bundle to the private server (admin-signed; the server
+// verifies with ADMIN_CLAIM_KEY_HASH and serves manifest+bundle)
+async function otaPublishToServer(channel,version,notes,html){
+  const server=(localStorage.getItem("br-server-url")||"https://headshot-royale.onrender.com").replace(/\/$/,"");
+  if(!server)return {ok:false,error:"আগে সিঙ্ক ট্যাবে সার্ভার URL বসাও।"};
+  const sha=sha256Sync(html);
+  const size=new TextEncoder().encode(html).length;
+  const ts=Date.now();
+  const sig=sha256Sync("br-ota-publish:"+CONTENT_SIG_KEY+":"+channel+":"+version+":"+sha+":"+ts);
+  try{
+    const res=await fetch(server+"/admin/update/publish",{
+      method:"POST",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({app:channel,version,notes,bundleHtml:html,sha256:sha,size,ts,sig}),
+    });
+    const j=await res.json().catch(()=>({}));
+    if(res.ok&&j.ok){
+      audit("ota_publish",channel+" v"+version,"");save();
+      return {ok:true,error:""};
+    }
+    return {ok:false,error:j.error||("সার্ভার বলল: "+res.status)};
+  }catch(e){return {ok:false,error:"সার্ভারে পৌঁছানো যায়নি।"};}
+}
+function otaCardHtml(){
+  return `<div class="card"><h2>${ic("sync")} অ্যাপ আপডেট (APK ছাড়া)</h2>
+  <p class="sub">এখন সংস্করণ <b style="color:#fff">v${ADMIN_VERSION}</b>। নতুন আপডেট এলে এখানেই ডাউনলোড হবে — নতুন APK ইনস্টল লাগবে না, ডেটা থাকবে।</p>
+  ${otaManifest?`<div style="border:1px solid rgba(52,211,153,.45);background:rgba(52,211,153,.1);border-radius:14px;padding:10px 12px;margin-top:10px">
+    <b>নতুন আপডেট v${esc(otaManifest.version)} (${otaSizeText(otaManifest.size)})</b>
+    ${otaManifest.notes?'<p class="sub" style="margin-top:4px">'+esc(otaManifest.notes)+"</p>":""}
+    ${otaProgress>=0?`<div class="otaBar"><i id="otaBarFill" style="width:${otaProgress}%"></i></div>
+      <p class="sub" id="otaPct" style="margin-top:4px">ডাউনলোড হচ্ছে… ${otaProgress}%</p>`:""}
+    <div class="row" style="margin-top:8px">
+      ${otaReady
+        ?'<button class="green" id="otaRestart">রিস্টার্ট করে চালু করো</button>'
+        :'<button class="green" id="otaDl" '+(otaProgress>=0?"disabled":"")+'>আপডেট করো</button>'}
+    </div></div>`:""}
+  ${otaStatus?'<p class="sub" style="margin-top:8px;color:#fcd34d">'+esc(otaStatus)+"</p>":""}
+  <button class="amber" id="otaCheckBtn" style="width:100%;margin-top:10px">${ic("search")} আপডেট চেক করো</button>
+  </div>
+  <div class="card"><h2>${ic("mega")} আপডেট প্রকাশ করো (সার্ভারে)</h2>
+  <p class="sub">নতুন বান্ডল ফাইল (game/admin HTML) বেছে সংস্করণ লিখে প্রকাশ করলে সবাই গেম/অ্যাডমিন অ্যাপের ভেতরেই আপডেট পাবে। সার্ভার লাইভ থাকতে হবে।</p>
+  <label>কোন অ্যাপ</label>
+  <select id="pubChannel"><option value="game">গেম</option><option value="admin">অ্যাডমিন অ্যাপ</option></select>
+  <label>সংস্করণ (যেমন 1.7.10)</label><input id="pubVersion" placeholder="1.7.10">
+  <label>বাংলা চেঞ্জলগ</label><input id="pubNotes" placeholder="কী নতুন এসেছে">
+  <label>বান্ডল ফাইল (.html)</label><input id="pubFile" type="file" accept=".html,text/html">
+  <button class="primary" id="pubBtn2">${ic("mega")} সার্ভারে প্রকাশ করো</button>
+  <p class="sub" id="pubStatus" style="margin-top:8px"></p>
+  </div>`;
+}
+function bindOtaCard(){
+  const check=$("otaCheckBtn");if(check)check.onclick=()=>void otaCheck(true);
+  const dl=$("otaDl");if(dl)dl.onclick=()=>void otaDownload();
+  const restart=$("otaRestart");if(restart)restart.onclick=()=>location.reload();
+  const pub=$("pubBtn2");
+  if(pub)pub.onclick=async()=>{
+    const status=$("pubStatus");
+    const channel=$("pubChannel").value;
+    const version=$("pubVersion").value.trim();
+    const notes=$("pubNotes").value.trim();
+    const file=$("pubFile").files&&$("pubFile").files[0];
+    if(!/^\d+\.\d+\.\d+$/.test(version)){status.textContent="সংস্করণ ঠিক করে লেখো (যেমন 1.7.10)।";return;}
+    if(!file){status.textContent="বান্ডল ফাইল বাছো।";return;}
+    status.textContent="প্রকাশ হচ্ছে…";
+    const html=await file.text();
+    const res=await otaPublishToServer(channel,version,notes,html);
+    status.textContent=res.ok
+      ?"প্রকাশ হয়েছে ✓ "+(channel==="game"?"গেম":"অ্যাডমিন অ্যাপ")+" v"+version+" এখন আপডেটে যাবে।"
+      :res.error;
+    if(res.ok)toast("আপডেট প্রকাশ হয়েছে");
+  };
+}
+
+// ---- admin spectate: watch any player live ----
+// Online games announce presence on an admin directory topic keyed by
+// the claim-key hash; opening the spectate tab asks them to announce at
+// once. Watching sends a signed specWatch request to the player's
+// inbox; their game verifies it and streams live state (position, HP,
+// weapon, zone, everyone else) on a per-watch topic until the watch
+// expires or is stopped. No watch = no stream.
+const specDirTopic=()=>"brgame/v1/admindir/"+sha256Sync("br-admindir:"+CONTENT_SIG_KEY).slice(0,24);
+const specDirReqTopic=()=>"brgame/v1/admindirreq/"+sha256Sync("br-admindirreq:"+CONTENT_SIG_KEY).slice(0,24);
+const specTopic=(uid,nonce)=>"brgame/v1/spec/"+sha256Sync("br-spec:"+CONTENT_SIG_KEY+":"+uid+":"+nonce).slice(0,24);
+const specWatchSig=(uid,nonce,exp)=>sha256Sync("br-spec-watch:"+CONTENT_SIG_KEY+":"+uid+":"+nonce+":"+exp);
+const inboxTopic=(toUid,fromUid)=>"brgame/v1/inbox/"+sha256Sync("br-inbox:"+toUid).slice(0,24)+"/"+sha256Sync("br-from:"+fromUid).slice(0,24)+"/msg";
+const specDir=new Map(); // uid -> {username,uid,displayName,level,status,mode,roomCode,at}
+let specWatch=null;      // {uid,username,displayName,nonce,sentAt}
+let specState=null;      // latest parsed live state of the watched player
+let specStateAt=0;
+let specZoom=false;
+let specTickTimer=0;
+let specSearch="";
+let specFocusKey="self";
+let specOrbit={yaw:0,pitch:0.12};
+let specShowList=false;
+function specReason(status,online){
+  if(status==="match")return "";
+  if(!online||status==="offline")return "অফলাইন — ম্যাচে নেই";
+  if(status==="team")return "টিম লবিতে আছে — ম্যাচ শুরু হয়নি";
+  return "লবিতে আছে — ম্যাচে নেই";
+}
+const SPEC_MODES={classic:"BR CLASSIC",ranked:"BR RANKED",clash:"CLASH SQUAD",lonewolf:"LONE WOLF",training:"TRAINING"};
+function specStatusLabel(status,mode){
+  if(status==="match")return "ম্যাচে আছে"+(mode?" • "+(SPEC_MODES[mode]||mode):"");
+  if(status==="team")return "টিম লবিতে আছে";
+  if(status==="lobby")return "লবিতে আছে";
+  return "অফলাইন";
+}
+function specSend(topic,obj){
+  let n=0;
+  responderSockets.forEach(ws=>{
+    if(ws.readyState===1){try{ws.send(mqttPublishPacket(topic,JSON.stringify(obj),false));n++;}catch(e){}}
+  });
+  return n;
+}
+function specSubscribe(topic){
+  responderSockets.forEach(ws=>{
+    if(ws.readyState===1){try{ws.send(mqttSubscribePacket(2+Math.floor(Math.random()*50000),topic));}catch(e){}}
+  });
+}
+function specRequestDirectory(){specSend(specDirReqTopic(),{t:"dirReq",at:Date.now()});}
+function specSendWatch(){
+  if(!specWatch||!me||!db)return;
+  const myUid=(db.accounts[me]||{}).uid||"";
+  const exp=Date.now()+25000;
+  specWatch.sentAt=Date.now();
+  specSend(inboxTopic(specWatch.uid,myUid),{
+    t:"specWatch",nonce:specWatch.nonce,exp,
+    sig:specWatchSig(specWatch.uid,specWatch.nonce,exp),
+    from:{username:me,uid:myUid,displayName:(db.accounts[me]||{}).displayName||me,level:1,status:"lobby",roomCode:"",teamSize:0},
+  });
+}
+function startSpectate(uid,username,displayName){
+  if(!uid||!/^\d{8}$/.test(uid)){toast("এই প্লেয়ারের UID নেই — UID দিয়ে খুঁজো");return;}
+  specWatch={uid,username:username||"",displayName:displayName||username||uid,
+    nonce:Array.from({length:16},()=>"0123456789abcdef"[Math.floor(Math.random()*16)]).join(""),sentAt:0};
+  specState=null;specStateAt=0;specZoom=false;
+  specFocusKey="self";specOrbit={yaw:0,pitch:0.12};specShowList=false;
+  specSubscribe(specTopic(uid,specWatch.nonce));
+  specSendWatch();
+  audit("spectate",username||uid,"");save();
+  tab="spectate";render();
+}
+function stopSpectate(){
+  if(specWatch&&me&&db){
+    const myUid=(db.accounts[me]||{}).uid||"";
+    const exp=Date.now()+25000;
+    specSend(inboxTopic(specWatch.uid,myUid),{
+      t:"specStop",nonce:specWatch.nonce,exp,
+      sig:specWatchSig(specWatch.uid,specWatch.nonce,exp),
+    });
+  }
+  specWatch=null;specState=null;specStateAt=0;
+  render();
+}
+function specHandleMessage(topic,payload){
+  let msg;try{msg=JSON.parse(payload);}catch(e){return;}
+  if(!msg||typeof msg!=="object")return;
+  if(topic===specDirTopic()){
+    const uid=String(msg.uid||""),username=String(msg.username||"").toLowerCase();
+    if(!/^\d{8}$/.test(uid)||!/^[a-z0-9_.-]{3,24}$/.test(username))return;
+    const status=["lobby","team","match","offline"].includes(msg.status)?msg.status:"lobby";
+    if(status==="offline"){specDir.delete(uid);}
+    else specDir.set(uid,{username,uid,
+      displayName:String(msg.displayName||username).slice(0,32),
+      level:Math.max(1,parseInt(msg.level)||1),status,
+      mode:String(msg.mode||"").slice(0,20),
+      roomCode:String(msg.roomCode||"").slice(0,8).toUpperCase(),at:Date.now()});
+    if(tab==="spectate"&&!specWatch)specRenderList();
+    if(tab==="players"){
+      const pl=$("plist");
+      if(pl){pl.innerHTML=filteredPlayers((($("pq")||{}).value||"").trim().toLowerCase())
+        .map(([u,a])=>playerRow(u,a)).join("")||'<p class="sub">কোনো প্লেয়ার নেই</p>';
+        bindPlayerBtns();}
+    }
+    return;
+  }
+  if(specWatch&&topic===specTopic(specWatch.uid,specWatch.nonce)){
+    if(typeof msg.stateJson!=="string")return;
+    try{specState=JSON.parse(msg.stateJson);}catch(e){return;}
+    specStateAt=Date.now();
+    if(specState&&specState.name)specWatch.displayName=String(specState.name).slice(0,32);
+    if(specState&&specState.username)specWatch.username=String(specState.username).slice(0,24);
+    if(tab==="spectate")specRenderWatch();
+  }
+}
+
+const asObj=v=>(v&&typeof v==="object"&&!Array.isArray(v))?v:{};
+const sStr=(v,m)=>typeof v==="string"?v.slice(0,m):"";
+const sNum=(v,m)=>{m=m||1000000;const n=typeof v==="number"?v:Number(v);
+  return Number.isFinite(n)?Math.max(0,Math.min(m,Math.round(n))):0;};
+const sFloat=(v,lo,hi,d)=>{const n=typeof v==="number"?v:Number(v);
+  return Number.isFinite(n)&&n>0?Math.max(lo,Math.min(hi,n)):d;};
+const sHex=(v,d)=>typeof v==="string"&&/^#[0-9a-fA-F]{6}$/.test(v)?v.toLowerCase():(d||"#888888");
+const sStrArr=(v,mi,ml)=>Array.isArray(v)?v.filter(x=>typeof x==="string").map(x=>x.slice(0,ml)).slice(0,mi):[];
+const sNumMap=v=>{const o={};Object.entries(asObj(v)).slice(0,60).forEach(([k,val])=>{o[k.slice(0,40)]=sNum(val);});return o;};
+const ITEM_CATS=["bundle","top","bottom","shoes","head","mask","backpack","parachute","emote","pet","gunskin","skyboard","evo"];
+const ITEM_PATTERNS=["plain","camo","stripes","flames","galaxy","gold","neon"];
+const RARITIES=["common","rare","epic","legendary"];
+function sanitizeContent(raw){
+  const o=asObj(raw);
+  const items=(Array.isArray(o.items)?o.items:[]).slice(0,300).map(rawItem=>{
+    const it=asObj(rawItem);
+    const cat=ITEM_CATS.includes(String(it.cat))?String(it.cat):"bundle";
+    const item={id:sStr(it.id,48),cat,name:sStr(it.name,60)||"আইটেম",
+      rarity:RARITIES.includes(String(it.rarity))?String(it.rarity):"rare",
+      priceCoins:sNum(it.priceCoins),priceDiamonds:sNum(it.priceDiamonds,100000),
+      primary:sHex(it.primary),secondary:sHex(it.secondary,"#22252a"),
+      accent:sHex(it.accent,"#ffd23f"),
+      pattern:ITEM_PATTERNS.includes(String(it.pattern))?String(it.pattern):"plain",
+      glow:it.glow===true,published:it.published===true};
+    if((cat==="gunskin"||cat==="evo")&&typeof it.gun==="string")item.gun=sStr(it.gun,24);
+    return item;
+  }).filter(it=>String(it.id).startsWith("custom:"));
+  const events=(Array.isArray(o.events)?o.events:[]).slice(0,60).map(rawEv=>{
+    const ev=asObj(rawEv);
+    return {id:sStr(ev.id,48),title:sStr(ev.title,80)||"ইভেন্ট",color:sHex(ev.color,"#a855f7"),
+      mission:["matches","kills","wins","headshots"].includes(String(ev.mission))?String(ev.mission):"kills",
+      target:Math.max(1,sNum(ev.target,100000)),
+      rewardCoins:sNum(ev.rewardCoins),rewardDiamonds:sNum(ev.rewardDiamonds,100000),
+      rewardTokens:sNum(ev.rewardTokens,100000),rewardItem:sStr(ev.rewardItem,48),
+      published:ev.published===true,endsAt:sNum(ev.endsAt,9999999999999)};
+  }).filter(ev=>ev.id);
+  const redeem=(Array.isArray(o.redeem)?o.redeem:[]).slice(0,300).map(rawRc=>{
+    const rc=asObj(rawRc);
+    const plain=sStr(rc.code,32).toUpperCase();
+    const codeHash=/^[A-Z0-9][A-Z0-9-]{2,31}$/.test(plain)
+      ?redeemHash(plain)
+      :(/^[0-9a-f]{64}$/.test(sStr(rc.codeHash,64))?sStr(rc.codeHash,64):"");
+    return {codeHash,
+      coins:sNum(rc.coins),diamonds:sNum(rc.diamonds,100000),
+      tokens:sNum(rc.tokens,100000),xp:sNum(rc.xp,100000),
+      item:sStr(rc.item,48),items:sStrArr(rc.items,12,48),
+      maxUses:sNum(rc.maxUses,1000000),used:sNum(rc.used,1000000),usedBy:[],
+      expiresAt:sNum(rc.expiresAt,9999999999999),
+      active:rc.active!==false,oncePerAccount:rc.oncePerAccount!==false,
+      onlyUid:sStr(rc.onlyUid,8),minLevel:sNum(rc.minLevel,999),
+      createdAt:sNum(rc.createdAt,9999999999999)};
+  }).filter(rc=>rc.codeHash);
+  return {items,events,redeem};
+}
+function sanitizeConfig(raw){
+  const o=asObj(raw),maint=asObj(o.maintenance);
+  return {maintenance:{on:maint.on===true,message:sStr(maint.message,200)},
+    disabledModes:sStrArr(o.disabledModes,10,24),
+    storePrices:sNumMap(o.storePrices),
+    dailyDiamonds:sNum(o.dailyDiamonds==null?5:o.dailyDiamonds,1000),
+    missionRewards:sNumMap(o.missionRewards),
+    powersRankMode:o.powersRankMode==="half"?"half":"full",
+    botSkill:sFloat(o.botSkill,0.3,2.5,1),
+    botTotal:Math.max(4,Math.min(40,sNum(o.botTotal==null?20:o.botTotal,40)||20)),
+    zoneSpeed:sFloat(o.zoneSpeed,0.4,3,1),
+    lootRate:sFloat(o.lootRate,0.3,2.5,1),
+    featuredItems:sStrArr(o.featuredItems,8,48),
+    passRewards:sNumMap(o.passRewards),
+    luckCosts:sNumMap(o.luckCosts),
+    awmRate:sFloat(o.awmRate,0.2,4,1),
+    scopeRate:sFloat(o.scopeRate,0.2,4,1),
+    flags:{voice:!o.flags||o.flags.voice!==false,friends:!o.flags||o.flags.friends!==false,luck:!o.flags||o.flags.luck!==false},
+    updateNotice:sStr(o.updateNotice,200),
+    bannerColor:sStr(o.bannerColor,16),
+    loginRewards:(Array.isArray(o.loginRewards)?o.loginRewards:[]).slice(0,7).map(n=>sNum(n,10000)),
+    season:sNum(o.season,999),noclipPreset:o.noclipPreset===true};
+}
+function sanitizeAnnouncements(raw){
+  return (Array.isArray(raw)?raw:[]).slice(0,20).map(rawA=>{
+    const a=asObj(rawA);
+    return {id:sStr(a.id,40),title:sStr(a.title,80),body:sStr(a.body,300),
+      expiresAt:sNum(a.expiresAt,9999999999999),createdAt:sNum(a.createdAt,9999999999999)};
+  }).filter(a=>a.id&&a.title);
+}
+function sanitizeAllMail(raw){
+  return (Array.isArray(raw)?raw:[]).slice(0,60).map(rawM=>{
+    const m=asObj(rawM);
+    return {id:sStr(m.id,40),toUser:sStr(m.toUser,24),title:sStr(m.title,80),body:sStr(m.body,300),
+      coins:sNum(m.coins),diamonds:sNum(m.diamonds,100000),item:sStr(m.item,48),
+      createdAt:sNum(m.createdAt,9999999999999)};
+  }).filter(m=>m.id&&m.title);
+}
+function buildBundle(){
+  const version=Math.max(Date.now(),(db.contentVersion||0)+1);
+  let contentRaw={},configRaw={};
+  try{contentRaw=JSON.parse(db.customContent||"{}");}catch(e){}
+  try{configRaw=JSON.parse(db.gameConfig||"{}");}catch(e){}
+  const unsigned={t:"content",v:2,version,at:Date.now(),by:String(me||"").slice(0,24),
+    content:sanitizeContent(contentRaw),
+    config:sanitizeConfig(configRaw),
+    announcements:sanitizeAnnouncements(db.announcements||[]),
+    mail:sanitizeAllMail((db.rewardMail||[]).slice(-60))};
+  const canonical=JSON.stringify({t:unsigned.t,v:unsigned.v,version:unsigned.version,
+    at:unsigned.at,by:unsigned.by,content:unsigned.content,config:unsigned.config,
+    announcements:unsigned.announcements,mail:unsigned.mail});
+  const bundle={...unsigned,sig:sha256Sync("br-content-v2:"+CONTENT_SIG_KEY+":"+canonical)};
+  db.contentVersion=version;
+  db.contentPublishedAt=unsigned.at;
+  db.contentBundleJson=JSON.stringify(bundle);
+  db.contentPendingPublish=true;
+  save();
+  return bundle;
+}
+function currentBundleJson(){
+  if(db&&db.contentBundleJson)return db.contentBundleJson;
+  if(db&&me){buildBundle();return db.contentBundleJson;}
+  return "";
+}
+// ---- tiny MQTT helpers ----
+const encStr=str=>{const b=new TextEncoder().encode(str);const o=new Uint8Array(2+b.length);
+  o[0]=b.length>>8;o[1]=b.length&255;o.set(b,2);return o;};
+const catBytes=(...ps)=>{let n=0;ps.forEach(x=>n+=x.length);const o=new Uint8Array(n);let q=0;
+  ps.forEach(x=>{o.set(x,q);q+=x.length;});return o;};
+const mqttPacket=(type,body)=>{let len=body.length;const head=[type];
+  do{let d=len%128;len=Math.floor(len/128);if(len>0)d|=128;head.push(d);}while(len>0);
+  return catBytes(new Uint8Array(head),body);};
+const mqttConnectPacket=cid=>mqttPacket(0x10,
+  catBytes(encStr("MQTT"),new Uint8Array([4,2,0,45]),encStr(cid)));
+const mqttSubscribePacket=(id,topic)=>mqttPacket(0x82,
+  catBytes(new Uint8Array([id>>8,id&255]),encStr(topic),new Uint8Array([0])));
+const mqttPublishPacket=(topic,payload,retain)=>mqttPacket(retain?0x31:0x30,
+  catBytes(encStr(topic),new TextEncoder().encode(payload)));
+function parseMqtt(buf,onPublish){
+  let i=0;
+  while(i<buf.length){
+    const type=buf[i]&0xf0;let mult=1,len=0,b=0;
+    do{b=buf[++i];len+=(b&127)*mult;mult*=128;}while(b&128);
+    const body=buf.slice(i+1,i+1+len);i+=1+len;
+    if(type===0x30){
+      const tl=(body[0]<<8)|body[1];
+      onPublish(new TextDecoder().decode(body.slice(2,2+tl)),
+        new TextDecoder().decode(body.slice(2+tl)));
+    }
+  }
+}
+function publishToBroker(url,payload){
+  return new Promise(resolve=>{
+    let ws,done=false;
+    const finish=ok=>{if(done)return;done=true;clearTimeout(timer);
+      try{ws&&ws.close();}catch(e){}resolve(ok);};
+    const timer=setTimeout(()=>finish(false),7000);
+    try{ws=new WebSocket(url,"mqtt");}catch(e){finish(false);return;}
+    ws.binaryType="arraybuffer";
+    ws.onopen=()=>ws.send(mqttConnectPacket("bradmin-"+Math.random().toString(16).slice(2,10)));
+    ws.onmessage=ev=>{
+      const b=new Uint8Array(ev.data);
+      if(b[0]>>4===2){
+        ws.send(mqttPublishPacket(contentTopic(),payload,true));
+        setTimeout(()=>finish(true),400);
+      }
+    };
+    ws.onerror=()=>finish(false);
+    ws.onclose=()=>finish(false);
+  });
+}
+function setPublishState(status,brokers){
+  publishState={status,at:Date.now(),brokers:brokers||0};
+  try{localStorage.setItem("br-admin-publish",JSON.stringify(publishState));}catch(e){}
+  const el=document.getElementById("pubStatus");
+  if(el)el.innerHTML=publishStatusText();
+  const btn=document.getElementById("pubBtn");
+  if(btn)btn.disabled=status==="publishing";
+}
+function publishStatusText(){
+  const last=db&&db.contentPublishedAt
+    ?new Date(db.contentPublishedAt).toLocaleString("bn-BD"):"";
+  if(publishState.status==="publishing")return "গেমে প্রকাশ হচ্ছে…";
+  if(publishState.status==="ok")
+    return "প্রকাশ হয়েছে ✓"+(last?" • শেষ প্রকাশ: "+last:"");
+  if(publishState.status==="offline")
+    return "ইন্টারনেট নেই — প্রকাশ হয়নি। নেট চালু করে আবার চাপো"+
+      (last?" • শেষ প্রকাশ: "+last:"");
+  return last?"শেষ প্রকাশ: "+last:"এখনো প্রকাশ হয়নি";
+}
+let publishing=false;
+async function publishBundle(showToast){
+  if(!db||!me||publishing)return false;
+  publishing=true;
+  setPublishState("publishing",0);
+  const payload=db.contentBundleJson||currentBundleJson();
+  const results=await new Promise(resolve=>{
+    const out=[];let done=0,finished=false;
+    const finish=()=>{if(!finished){finished=true;resolve(out);}};
+    BROKERS.forEach(url=>{publishToBroker(url,payload).then(ok=>{
+      out.push(ok);done++;
+      if(ok)setTimeout(finish,1500);
+      if(done===BROKERS.length)finish();
+    });});
+  });
+  const ok=results.filter(Boolean).length;
+  publishing=false;
+  if(ok>0){
+    if(db.contentBundleJson===payload)db.contentPendingPublish=false;
+    audit("content_publish_online","","ব্রোকার "+ok+"/"+BROKERS.length);
+    save();
+    setPublishState("ok",ok);
+    if(showToast)toast("গেমে প্রকাশ হয়েছে ✓ প্লেয়াররা লবিতে ঢুকলেই পাবে");
+  }else{
+    setPublishState("offline",0);
+    if(showToast)toast("ইন্টারনেট নেই — প্রকাশ হয়নি। নেট চালু করে আবার চাপো");
+  }
+  return ok>0;
+}
+/** Every admin save goes through here: rebuild + auto-publish. */
+function autoPublish(){
+  if(!db||!me)return;
+  buildBundle();
+  void publishBundle(false);
+}
+function publishContentOnline(){
+  if(!db||!me){toast("আগে লগইন করো");return;}
+  buildBundle();
+  toast("গেমে প্রকাশ হচ্ছে…");
+  void publishBundle(true);
+}
+// ---- stay connected while the app is open: answer game requests ----
+const responderSockets=new Map();
+let responderStarted=false;
+function startResponder(){
+  if(responderStarted||!me)return;
+  responderStarted=true;
+  BROKERS.forEach(url=>{
+    const connect=()=>{
+      if(!me){responderStarted=false;return;}
+      let ws;
+      try{ws=new WebSocket(url,"mqtt");}catch(e){setTimeout(connect,8000);return;}
+      ws.binaryType="arraybuffer";
+      responderSockets.set(url,ws);
+      let ping=0;
+      ws.onopen=()=>ws.send(mqttConnectPacket("bradmin-live-"+Math.random().toString(16).slice(2,10)));
+      ws.onmessage=ev=>{
+        const buf=new Uint8Array(ev.data);
+        if(buf[0]>>4===2){
+          ws.send(mqttSubscribePacket(1,contentReqTopic()));
+          ws.send(mqttSubscribePacket(2,specDirTopic()));
+          if(specWatch)ws.send(mqttSubscribePacket(3,specTopic(specWatch.uid,specWatch.nonce)));
+          const payload=currentBundleJson();
+          if(payload)ws.send(mqttPublishPacket(contentTopic(),payload,true));
+          if(tab==="spectate"&&!specWatch)specRequestDirectory();
+          ping=setInterval(()=>{try{ws.send(new Uint8Array([0xc0,0]));}catch(e){}},30000);
+          return;
+        }
+        parseMqtt(buf,(topic,payload)=>{
+          if(topic===specDirTopic()||(specWatch&&topic===specTopic(specWatch.uid,specWatch.nonce))){
+            specHandleMessage(topic,payload);return;
+          }
+          if(topic!==contentReqTopic())return;
+          let have=0;
+          try{have=Number(JSON.parse(payload).have)||0;}catch(e){}
+          if(db&&(db.contentVersion||0)>have){
+            const bundle=currentBundleJson();
+            if(bundle)ws.send(mqttPublishPacket(contentTopic(),bundle,true));
+          }
+        });
+      };
+      ws.onclose=()=>{clearInterval(ping);responderSockets.delete(url);
+        if(me)setTimeout(connect,6000);};
+      ws.onerror=()=>{try{ws.close();}catch(e){}};
+    };
+    connect();
+  });
+  // re-announce periodically while open (retained is unreliable)
+  setInterval(()=>{
+    if(!me||!db||!db.contentBundleJson)return;
+    responderSockets.forEach(ws=>{
+      if(ws.readyState===1)
+        try{ws.send(mqttPublishPacket(contentTopic(),db.contentBundleJson,true));}catch(e){}
+    });
+  },45000);
+}
+function publishBarHtml(){
+  return `<div class="card" style="border-color:rgba(52,211,153,.55)">
+    <button class="green" id="pubBtn" style="width:100%;font-size:17px;padding:14px"
+      ${publishState.status==="publishing"?"disabled":""}>${ic("globe","lg")} গেমে প্রকাশ করো</button>
+    <p class="sub" id="pubStatus" style="margin-top:8px">${publishStatusText()}</p>
+  </div>`;
+}
+
+function rewardText(r){
+  const parts=[];
+  if(r.coins)parts.push(r.coins+" কয়েন");
+  if(r.diamonds)parts.push(r.diamonds+" ডায়মন্ড");
+  if(r.tokens)parts.push(r.tokens+" ইভো টোকেন");
+  if(r.xp)parts.push(r.xp+" XP");
+  const items=(r.items&&r.items.length)?r.items:(r.item?[r.item]:[]);
+  items.forEach(i=>parts.push(i));
+  return parts.join(" + ")||"পুরস্কার";
+}
+function posterText(r){
+  return "HEADSHOT ROYALE রিডিম কোড\nকোড: "+r.code+"\nপুরস্কার: "+rewardText(r)+"\n"+
+    (r.expiresAt?"মেয়াদ: "+new Date(r.expiresAt).toLocaleString("bn-BD")+" পর্যন্ত\n":"")+
+    "গেমে ঢুকে EVENTS → রিডিম কোডে বসাও। তাড়াতাড়ি করো, সীমিত ব্যবহার!";
+}
+// private-server spectate (when the server is live): signed admin
+// requests; server data merges over the MQTT directory and is labelled
+// সার্ভার. MQTT remains the fallback for rooms already syncing there.
+let specServerPlayers=[];   // last /admin/spectate/list result
+let specServerAt=0;
+function specAdminSig(route){
+  const ts=Date.now();
+  return {ts,adminSig:sha256Sync("br-admin-req:"+CONTENT_SIG_KEY+":"+route+":"+ts),
+    adminName:me||"admin-app"};
+}
+async function specServerPollList(){
+  const server=(localStorage.getItem("br-server-url")||"https://headshot-royale.onrender.com").replace(/\/$/,"");
+  if(!server||!me)return;
+  try{
+    const res=await fetch(server+"/admin/spectate/list",{
+      method:"POST",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify(specAdminSig("spectate-list"))});
+    const j=await res.json().catch(()=>({}));
+    if(res.ok&&j.ok&&Array.isArray(j.players)){
+      specServerPlayers=j.players;specServerAt=Date.now();
+      if(tab==="spectate"&&!specWatch)specRenderList();
+    }
+  }catch(e){/* MQTT fallback */}
+}
+async function specServerPollWatch(){
+  const server=(localStorage.getItem("br-server-url")||"https://headshot-royale.onrender.com").replace(/\/$/,"");
+  if(!server||!me||!specWatch)return;
+  try{
+    const res=await fetch(server+"/admin/spectate/watch",{
+      method:"POST",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({...specAdminSig("spectate-watch"),
+        username:specWatch.username,uid:specWatch.uid})});
+    const j=await res.json().catch(()=>({}));
+    if(res.ok&&j.ok&&j.stateJson){
+      const st=JSON.parse(j.stateJson);
+      if(!specStateAt||Date.now()-specStateAt>1200){
+        specState=st;specStateAt=Date.now()-(j.updatedAgoMs||0);
+        if(st.name)specWatch.displayName=String(st.name).slice(0,32);
+        if(st.username)specWatch.username=String(st.username).slice(0,24);
+        if(tab==="spectate")specRenderWatch();
+      }
+    }
+  }catch(e){/* MQTT fallback */}
+}
+// ---- spectate page ----
+const SPEC_GUN_NAMES={svd:"SVD",awm:"AWM",ak:"AK-47",m1887:"M1887",mp40:"MP40",ump:"UMP",scar:"SCAR",m4:"M4A1",desert:"Desert Eagle",pistol:"Pistol",shotgun:"Shotgun",sniper:"Sniper",smg:"SMG",ar:"AR",lmg:"LMG"};
+function specRoster(){
+  const st=specState;if(!st)return [];
+  const out=[{key:"self",name:st.name||specWatch.displayName,kind:"player",
+    username:st.username||specWatch.username||"",hp:st.hp||0,team:0,
+    focus:{name:st.name||specWatch.displayName,x:st.x||0,z:st.z||0,yaw:st.yaw||0,
+      hp:st.hp||0,alive:(st.hp||0)>0,weaponName:st.weaponName||"",
+      colors:Array.isArray(st.outfit)?st.outfit:[],speed:st.speed||0,team:0}}];
+  (Array.isArray(st.others)?st.others:[]).filter(o=>o.alive).forEach((o,i)=>{
+    out.push({key:(o.kind||"bot")+":"+(o.username||o.n||"bot")+":"+i,
+      name:o.n||"বট",kind:o.kind||"bot",username:o.username||"",
+      hp:o.hp||0,team:o.team===0?0:1,
+      focus:{name:o.n||"বট",x:o.x||0,z:o.z||0,yaw:o.yaw||0,hp:o.hp||0,alive:!!o.alive,
+        weaponName:SPEC_GUN_NAMES[o.w]||o.w||"",colors:Array.isArray(o.c)?o.c:[],
+        speed:3.4,team:o.team===0?0:1}});
+  });
+  return out;
+}
+function specFocusEntry(){
+  const r=specRoster();
+  return r.find(e=>e.key===specFocusKey)||r[0]||null;
+}
+function specPick(entry){
+  if(!entry)return;
+  specShowList=false;specOrbit={yaw:0,pitch:0.12};
+  if(entry.kind==="player"&&entry.username&&entry.username!==(specWatch.username||"")){
+    let uid="";
+    specDir.forEach(e=>{if(e.username===entry.username)uid=e.uid;});
+    if(uid){startSpectate(uid,entry.username,entry.name);return;}
+  }
+  specFocusKey=entry.key;specRenderWatch();
+}
+function specSwitch(dir){
+  const r=specRoster();if(r.length<2)return;
+  const cur=Math.max(0,r.findIndex(e=>e.key===(specFocusEntry()||{}).key));
+  specPick(r[(cur+dir+r.length)%r.length]);
+}
+function specPlayers(){
+  const now=Date.now();const seen=new Set();const out=[];
+  // private server first (when live), MQTT directory as fallback
+  if(now-specServerAt<20000){
+    specServerPlayers.forEach(p=>{
+      if(p.username===me||seen.has(p.username))return;
+      seen.add(p.username);
+      out.push({username:p.username,uid:p.uid||"",displayName:p.displayName||p.username,
+        level:p.level||1,status:p.status||"offline",mode:p.mode||"",
+        roomCode:p.roomCode||"",online:!!p.online,ago:p.lastSeenAgo||0,
+        alive:p.alive||0,kills:p.kills||0,source:"server"});
+    });
+  }
+  specDir.forEach(e=>{
+    if(e.username===me||now-e.at>45000||seen.has(e.username))return;
+    seen.add(e.username);
+    out.push({...e,online:true,ago:Math.round((now-e.at)/1000),source:"mqtt"});
+  });
+  Object.entries(db.accounts).forEach(([u,a])=>{
+    if(u===me||seen.has(u))return;
+    out.push({username:u,uid:a.uid||"",displayName:a.displayName||u,
+      level:levelOf(saveOf(a)),status:"offline",mode:"",roomCode:"",
+      online:false,ago:a.lastSeen?Math.round((now-a.lastSeen)/1000):0});
+  });
+  out.sort((x,y)=>(x.status==="match"?0:x.online?1:2)-(y.status==="match"?0:y.online?1:2)||x.ago-y.ago);
+  return out.slice(0,200);
+}
+function specListHtml(){
+  const all=specPlayers();
+  const q=specSearch.trim().toLowerCase();
+  const list=all.filter(p=>!q||p.username.toLowerCase().includes(q)
+    ||String(p.displayName).toLowerCase().includes(q)||String(p.uid).includes(q));
+  // live rooms / matches first
+  const rooms=new Map();
+  all.forEach(p=>{
+    if(p.status!=="match")return;
+    const key=p.roomCode||("solo:"+p.mode);
+    rooms.set(key,[...(rooms.get(key)||[]),p]);
+  });
+  let roomsHtml="";
+  if(rooms.size){
+    roomsHtml='<div style="border:1px solid rgba(248,113,113,.4);background:rgba(239,68,68,.1);border-radius:14px;padding:10px 12px;margin-top:10px">'
+      +'<b style="color:#fca5a5;font-size:13px">● লাইভ ম্যাচ / রুম ('+rooms.size+')</b>'
+      +[...rooms.entries()].map(([code,members])=>
+        '<div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:7px">'
+        +'<span class="sub">'+esc(code.startsWith("solo:")?(SPEC_MODES[members[0].mode]||"ম্যাচ"):"রুম "+code)+':</span>'
+        +members.map(p=>`<button class="small red" data-spec="${esc(p.uid)}" data-specu="${esc(p.username)}" data-specn="${esc(p.displayName)}" aria-label="${esc(p.username)}-কে স্পেক্ট করো">${ic("eye","sm")} ${esc(p.displayName)}</button>`).join("")
+        +'</div>').join("")
+      +'</div>';
+  }
+  if(!list.length)return roomsHtml+'<p class="sub" style="margin-top:10px">'
+    +(q?"এই নামে/UID-তে কেউ পাওয়া যায়নি।":"এখন কেউ অনলাইনে নেই। প্লেয়ার গেমে ঢুকলেই এখানে দেখা যাবে — তালিকা নিজে নিজে আপডেট হয়।")+'</p>';
+  return roomsHtml+list.map(p=>{
+    const reason=specReason(p.status,p.online);
+    return `<div class="item">
+    <span class="dot" style="background:${p.status==="match"?"#f87171":p.online?"#34d399":"rgba(255,255,255,.3)"}"></span>
+    <div class="grow"><b>${esc(p.displayName)} <span style="color:#b8b0c8">@${esc(p.username)}</span></b>
+    <span>UID ${esc(p.uid||"-")} • Lv.${p.level} • ${esc(specStatusLabel(p.status,p.mode))}${p.roomCode?" • রুম "+esc(p.roomCode):""}${p.status==="match"&&p.alive?" • বেঁচে "+p.alive+" • কিল "+(p.kills||0):""}${!p.online&&p.ago>0?" • "+p.ago+" সেকেন্ড আগে":""}${p.source==="server"?" • সার্ভার":p.source==="mqtt"?" • রিলে":""}</span>
+    ${reason?'<span class="specReason">'+esc(reason)+'</span>':""}</div>
+    <button class="small red" data-spec="${esc(p.uid)}" data-specu="${esc(p.username)}" data-specn="${esc(p.displayName)}" ${reason?"disabled":""} aria-label="${esc(p.username)}-কে স্পেক্ট করো">${ic("eye","sm")} স্পেক্ট করো</button>
+  </div>`;}).join("");
+}
+function specRenderList(){
+  const el=$("specList");if(!el)return;
+  el.innerHTML=specListHtml();
+  bindSpecBtns();
+}
+function bindSpecBtns(){
+  document.querySelectorAll("[data-spec]").forEach(b=>b.onclick=()=>
+    startSpectate(b.dataset.spec,b.dataset.specu,b.dataset.specn));
+}
+function spectateHtml(){
+  if(!specWatch){
+    return `<div class="card"><h2>${ic("eye")} যেকোনো প্লেয়ারকে লাইভ দেখো</h2>
+    <p class="sub">ম্যাচে থাকা প্লেয়ারের পাশে স্পেক্ট করো চাপলেই তার থার্ড-পারসন ক্যামেরা লাইভ দেখা যাবে — HP, EP, গান, কিল, জোন, মিনিম্যাপ সব। প্লেয়ার তোমাকে দেখতে/শুনতে পাবে না।</p>
+    <input id="specSearch" placeholder="নাম / ইউজারনেম / UID দিয়ে খুঁজো" aria-label="নাম বা UID দিয়ে খুঁজো" value="${esc(specSearch)}">
+    <div class="row"><input id="specUid" inputmode="numeric" maxlength="8" placeholder="UID দিয়ে দেখো (৮ সংখ্যা)" aria-label="UID দিয়ে স্পেক্টেট করো">
+    <button class="amber" id="specUidBtn" style="flex:0 0 auto">${ic("eye")} দেখো</button></div>
+    <div id="specList">${specListHtml()}</div></div>`;
+  }
+  return `<div class="card">
+    <div class="row" style="align-items:center">
+      <button id="specBack" style="flex:0 0 auto">← তালিকা</button>
+      <div class="grow"><b id="specTitle">${esc(specWatch.displayName)}</b>
+      <span id="specSub"></span></div>
+    </div>
+    <div class="row" style="margin-top:8px">
+      <button id="specPrev" aria-label="আগের প্লেয়ারকে দেখো">${ic("prev")} আগের</button>
+      <button id="specNext" aria-label="পরের প্লেয়ারকে দেখো">পরের ${ic("next")}</button>
+      <button id="specListBtn" aria-label="ম্যাচের প্লেয়ার তালিকা">${ic("plist")} তালিকা</button>
+      <button id="specZoomBtn" aria-label="মিনিম্যাপ জুম">${specZoom?"পুরো ম্যাপ":"কাছে"}</button>
+      <button id="specExit" class="red" aria-label="স্পেক্টেট বন্ধ করো">${ic("close")}</button>
+    </div>
+    <div id="specBody"></div>
+  </div>`;
+}
+function specWatchBodyHtml(){
+  const st=specState;
+  const dir=specDir.get(specWatch.uid);
+  const status=st?(st.screen==="game"||st.screen==="end"?"match":st.roomCode?"team":"lobby")
+    :(dir&&Date.now()-dir.at<45000?dir.status:"offline");
+  const ago=specStateAt?Date.now()-specStateAt:-1;
+  const sub=$("specSub"),title=$("specTitle");
+  if(title)title.textContent=(st&&st.name)||specWatch.displayName;
+  if(sub)sub.innerHTML=esc(specStatusLabel(status,st?st.mode:""))+
+    (specWatch.username?" • @"+esc(specWatch.username):"")+
+    (st?" • Lv."+(st.level||1):"")+
+    (ago>=0&&ago<4000?' • <span class="liveDot">● লাইভ</span>'
+      :ago>=0?" • "+Math.round(ago/1000)+" সেকেন্ড আগের ডেটা":"");
+  if(!st||!(st.screen==="game"||st.screen==="end"||st.screen==="waiting")){
+    return `<div style="text-align:center;padding:22px 6px">
+      <div style="color:#f5a623">${ic("eye","lg")}</div>
+      <p><b>${status==="offline"?"প্লেয়ার এখন অফলাইন":status==="team"?"প্লেয়ার টিম লবিতে আছে":"প্লেয়ার লবিতে আছে"}</b></p>
+      <p class="sub">${st?esc(SPEC_MODES[st.mode]||st.mode||"")+" মোড বাছাই করা আছে"+(st.roomCode?" • রুম "+esc(st.roomCode):"")+"। ম্যাচ শুরু হলেই এখানে লাইভ ম্যাপ দেখা যাবে।"
+        :"সংযোগ হচ্ছে… প্লেয়ার অনলাইনে এলে/ম্যাচে ঢুকলেই লাইভ দেখা যাবে। গেমের নতুন সংস্করণ (v1.7.9+) লাগবে।"}</p></div>`;
+  }
+  const entry=specFocusEntry();
+  const focus=entry?entry.focus:null;
+  const hp=Math.max(0,Math.min(200,focus?focus.hp:(st.hp||0)));
+  const others=Array.isArray(st.others)?st.others:[];
+  const aliveOthers=others.filter(o=>o.alive);
+  const roster=specRoster();
+  return `${specShowList&&roster.length?`<div style="max-height:190px;overflow-y:auto;border:1px solid rgba(255,255,255,.15);background:rgba(0,0,0,.5);border-radius:14px;padding:8px;margin-top:10px">
+    ${roster.map(r=>`<button class="menuBtn" data-specpick="${esc(r.key)}" aria-label="${esc(r.name)}-কে দেখো" style="margin-top:4px;${entry&&r.key===entry.key?"background:rgba(245,166,35,.3)":""}">
+      ${ic("eye","sm")}<span class="grow"><b>${esc(r.name)}${r.kind==="bot"?" (বট)":""}</b></span>
+      <b style="color:${r.team===0?"#34d399":"#f87171"}">${r.hp} HP</b></button>`).join("")}
+  </div>`:""}
+  <div class="specStage">
+    <canvas id="spec3d" width="880" height="495" aria-label="স্পেক্টেট থার্ড-পারসন ক্যামেরা"></canvas>
+    <span class="specTag" style="left:8px;top:8px">${ic("eye","sm")} ${esc(focus?focus.name:st.name||"")}${entry&&entry.kind==="bot"?" (বট)":""}</span>
+    <span class="specTag" style="right:8px;bottom:8px">${ic("orbit","sm")} টেনে ক্যামেরা ঘোরাও</span>
+    <canvas id="specMini" width="320" height="320" aria-label="স্পেক্টেট মিনিম্যাপ"></canvas>
+  </div>
+  <div class="grid2" style="grid-template-columns:1fr 1fr 1fr 1fr;margin-top:10px">
+    <div class="stat"><b>${hp}</b><span>HP</span></div>
+    <div class="stat"><b>${st.kills||0}</b><span>কিল</span></div>
+    <div class="stat"><b>${st.alive||0}${st.total?"/"+st.total:""}</b><span>বেঁচে আছে</span></div>
+    <div class="stat"><b>${(st.mode==="classic"||st.mode==="ranked")?(st.zoneSecs||0)+"s":"—"}</b><span>জোন</span></div>
+  </div>
+  <div class="hpbar"><i class="${hp<=35?"low":""}" style="width:${Math.min(100,hp)}%"></i></div>
+  <p class="sub" style="margin-top:8px">গান: <b style="color:#fff">${esc((focus&&focus.weaponName)||st.weaponName||"গান নেই")}</b>${entry&&entry.key==="self"?" ("+(st.mag||0)+"/"+(st.reserve||0)+")":""}${st.reloading?" • রিলোড হচ্ছে":""}${st.healing?" • মেডকিট নিচ্ছে":""}<br>
+  আর্মার: ${st.armor||0} • EP: ${st.ep||0} • ${st.inVehicle?"গাড়িতে "+(st.vehicleSpeed||0)+" km/h"
+    :st.phase==="plane"?"প্লেনে আছে ("+(st.inPlane||0)+" জন)"
+    :(st.altitude||0)>3?"নামছে • উচ্চতা "+st.altitude+"m"
+    :"গতি "+(st.speed||0)+" m/s"+(st.sprinting?" • দৌড়াচ্ছে":"")+(st.crouch?" • বসে আছে":"")+(st.aiming?" • স্কোপে":"")}
+  ${(st.mode==="clash"||st.mode==="lonewolf")?"<br>স্কোর "+(st.scoreA||0)+"–"+(st.scoreB||0)+" • রাউন্ড "+(st.round||0):""}
+  ${st.placement?"<br>পজিশন #"+st.placement:""}
+  ${st.inZone===false?'<br><span style="color:#7dd3fc">জোনের বাইরে!</span>':""}</p>
+  <p class="sub" style="margin-top:6px"><span style="color:#f5a623">◎</span> এই প্লেয়ার • <span style="color:#34d399">●</span> সতীর্থ • <span style="color:#ef4444">●</span> শত্রু • <span>✕</span> মারা গেছে • <span style="color:#3fa9f5">○</span> জোন • <span style="color:#f5a623">★</span> স্পেশাল ক্রেট</p>
+  ${Array.isArray(st.feed)&&st.feed.length?`<div style="background:rgba(0,0,0,.45);border-radius:12px;padding:9px 12px;margin-top:8px">${st.feed.map(f=>'<div style="font-size:13px;font-weight:700">'+esc(f)+"</div>").join("")}</div>`:""}
+  ${aliveOthers.length?`<p class="sub" style="margin-top:10px">ম্যাচে যারা আছে (${aliveOthers.length}) — নামে চাপ দিলে তাকে দেখবে</p><div>${roster.slice(1,25).map(r=>
+    `<button class="chip2" data-specpick="${esc(r.key)}" aria-label="${esc(r.name)}-কে দেখো" style="border:0;color:#fff;cursor:pointer;background:${r.team===0?"rgba(52,211,153,.3)":"rgba(239,68,68,.3)"}">${esc(r.name)}${r.kind==="bot"?" (বট)":""} • ${r.hp} HP</button>`).join("")}</div>`:""}`;
+}
+let specDragging=false;
+let specLastBodyAt=0;
+function specDrawCanvases(){
+  if(!specState)return;
+  const entry=specFocusEntry();
+  const cv=$("spec3d");
+  if(cv&&entry)drawSpec3D(cv,specState,entry.focus,specOrbit.yaw,specOrbit.pitch,Date.now());
+  const mini=$("specMini");
+  if(mini)drawSpecMap(mini,specState,specZoom);
+}
+function specRenderWatch(){
+  const el=$("specBody");if(!el||!specWatch)return;
+  if(specDragging){specDrawCanvases();return;}
+  const listEl=el.querySelector("[data-specpick]")?el.firstElementChild:null;
+  const scroll=listEl&&specShowList?listEl.scrollTop:0;
+  el.innerHTML=specWatchBodyHtml();
+  specLastBodyAt=Date.now();
+  if(scroll&&el.firstElementChild)el.firstElementChild.scrollTop=scroll;
+  specDrawCanvases();
+  el.querySelectorAll("[data-specpick]").forEach(b=>b.onclick=()=>{
+    const entry=specRoster().find(r=>r.key===b.dataset.specpick);
+    if(entry)specPick(entry);
+  });
+  const cv=$("spec3d");
+  if(cv){
+    let last=null;
+    cv.onpointerdown=e=>{specDragging=true;last={x:e.clientX,y:e.clientY};
+      try{cv.setPointerCapture(e.pointerId);}catch(err){}};
+    cv.onpointermove=e=>{
+      if(!specDragging||!last)return;
+      const dx=e.clientX-last.x,dy=e.clientY-last.y;
+      last={x:e.clientX,y:e.clientY};
+      specOrbit.yaw-=dx*0.008;
+      specOrbit.pitch=Math.max(-0.25,Math.min(0.85,specOrbit.pitch+dy*0.004));
+      specDrawCanvases();
+    };
+    const end=()=>{specDragging=false;last=null;specRenderWatch();};
+    cv.onpointerup=end;cv.onpointercancel=end;
+  }
+}
+const SPEC_TOWNS=[["বাজার",0,10],["নদীপাড়",-185,-120],["স্কুল",-70,195],["বন্দর",235,130],["পাহাড়ি গ্রাম",155,-215],["খামার",-255,75],["কারখানা",120,60]];
+const SPEC_ARENAS={clash:{x:0,z:-480,half:34},lonewolf:{x:480,z:0,half:26},training:{x:-480,z:0,half:36}};
+// third-person spectate camera (same renderer as the game panel):
+// camera behind/above the watched player, drag to orbit.
+function drawSpec3D(cv,st,focus,orbitYaw,orbitPitch,timeMs){
+  const ctx=cv.getContext("2d");if(!ctx)return;
+  const W=cv.width,H=cv.height;
+  const arena=SPEC_ARENAS[st.mode]||null;
+  const camYaw=(focus.yaw||0)+orbitYaw,dist=6.3;
+  const cam={x:focus.x-Math.sin(camYaw)*dist,y:2.7+orbitPitch*4,z:focus.z-Math.cos(camYaw)*dist};
+  const target={x:focus.x+Math.sin(camYaw)*7,y:1.25,z:focus.z+Math.cos(camYaw)*7};
+  let fx=target.x-cam.x,fy=target.y-cam.y,fz=target.z-cam.z;
+  const fl=Math.hypot(fx,fy,fz)||1;fx/=fl;fy/=fl;fz/=fl;
+  let rx=-fz,rz=fx;const rl=Math.hypot(rx,rz)||1;rx/=rl;rz/=rl;
+  const ux=-rz*fy,uy=rz*fx-rx*fz,uz=rx*fy;
+  const focal=H*1.18;
+  const proj=(x,y,z)=>{
+    const dx=x-cam.x,dy=y-cam.y,dz=z-cam.z;
+    const depth=dx*fx+dy*fy+dz*fz;
+    if(depth<0.6)return null;
+    return {x:W/2+((dx*rx+dz*rz)/depth)*focal,
+      y:H/2-((dx*ux+dy*uy+dz*uz)/depth)*focal,depth};
+  };
+  const poly=(pts,fill)=>{
+    if(pts.some(p=>!p))return;
+    ctx.fillStyle=fill;ctx.beginPath();
+    pts.forEach((p,i)=>i===0?ctx.moveTo(p.x,p.y):ctx.lineTo(p.x,p.y));
+    ctx.closePath();ctx.fill();
+  };
+  const css=(n,d)=>typeof n==="number"&&n>0?"#"+n.toString(16).padStart(6,"0"):d;
+  const hash01=n=>{const x=Math.sin(n*127.1+311.7)*43758.5453;return x-Math.floor(x);};
+  const sky=ctx.createLinearGradient(0,0,0,H);
+  sky.addColorStop(0,st.mode==="ranked"?"#b8d4e8":"#7ec8e3");
+  sky.addColorStop(0.55,"#cfe8d8");sky.addColorStop(1,"#8fbf6a");
+  ctx.fillStyle=sky;ctx.fillRect(0,0,W,H);
+  ctx.fillStyle=arena?"#b7a888":st.mode==="ranked"?"#e6eef4":"#5d8a3c";
+  ctx.fillRect(0,H*0.44,W,H*0.56);
+  const gc=arena?{x:arena.x,z:arena.z,r:arena.half}:{x:0,z:0,r:400};
+  const centre=proj(gc.x,0,gc.z);
+  const ground=arena?"#b7a888":st.mode==="ranked"?"#e6eef4":"#5d8a3c";
+  let prev=null;
+  for(let i=0;i<=40;i++){
+    const a=(i/40)*Math.PI*2;
+    const p=proj(gc.x+Math.cos(a)*gc.r,0,gc.z+Math.sin(a)*gc.r);
+    if(centre&&prev&&p)poly([centre,prev,p],ground);
+    prev=p;
+  }
+  ctx.strokeStyle="rgba(255,255,255,0.16)";ctx.lineWidth=1;
+  const g0x=Math.floor((focus.x-90)/15)*15,g0z=Math.floor((focus.z-90)/15)*15;
+  for(let gx=g0x;gx<=focus.x+90;gx+=15){
+    const a=proj(gx,0.02,focus.z-90),b=proj(gx,0.02,focus.z+90);
+    if(a&&b){ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke();}
+  }
+  for(let gz=g0z;gz<=focus.z+90;gz+=15){
+    const a=proj(focus.x-90,0.02,gz),b=proj(focus.x+90,0.02,gz);
+    if(a&&b){ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke();}
+  }
+  const zone=st.zone||{x:0,z:0,r:470};
+  if(!arena&&zone.r<460){
+    ctx.strokeStyle="rgba(63,169,245,0.75)";ctx.lineWidth=2.4;ctx.beginPath();
+    let started=false;
+    for(let i=0;i<=48;i++){
+      const a=(i/48)*Math.PI*2;
+      const p=proj(zone.x+Math.cos(a)*zone.r,0,zone.z+Math.sin(a)*zone.r);
+      if(!p){started=false;continue;}
+      if(!started){ctx.moveTo(p.x,p.y);started=true;}else ctx.lineTo(p.x,p.y);
+    }
+    ctx.stroke();
+  }
+  const objs=[];
+  const addObj=(x,z,draw)=>{
+    const p=proj(x,0,z);
+    if(p&&p.depth<260)objs.push({depth:p.depth,draw});
+  };
+  const towns=arena?[["",arena.x,arena.z,arena.half*0.8]]
+    :SPEC_TOWNS.map(t=>[t[0],t[1],t[2],46]);
+  towns.forEach((t,ti)=>{
+    const tx=t[1],tz=t[2],tr=t[3];
+    for(let i=0;i<12;i++){
+      const bx=tx+(hash01(ti*40+i)-0.5)*tr*1.5;
+      const bz=tz+(hash01(ti*40+i+99)-0.5)*tr*1.5;
+      const bdFocus=Math.hypot(bx-focus.x,bz-focus.z);
+      if(bdFocus>240||bdFocus<17)continue; // never hide the player
+      const bw=7+hash01(i+ti)*7,bh=4.5+hash01(i*3+ti)*6,bd=7+hash01(i*7+ti)*6;
+      const wall=["#cbb59a","#c9b18c","#b8c4c9","#d6c7a8","#a8b89a"][i%5];
+      addObj(bx,bz,()=>{
+        const c=[proj(bx-bw/2,0,bz-bd/2),proj(bx+bw/2,0,bz-bd/2),
+          proj(bx+bw/2,0,bz+bd/2),proj(bx-bw/2,0,bz+bd/2)];
+        const top=[proj(bx-bw/2,bh,bz-bd/2),proj(bx+bw/2,bh,bz-bd/2),
+          proj(bx+bw/2,bh,bz+bd/2),proj(bx-bw/2,bh,bz+bd/2)];
+        for(let f=0;f<4;f++){
+          const g=(f+1)%4;
+          poly([c[f],c[g],top[g],top[f]],f%2?"#9a8a70":wall);
+        }
+        poly(top,"#7a4a3a");
+      });
+    }
+    for(let i=0;i<14;i++){
+      const ex=tx+(hash01(ti*90+i+7)-0.5)*tr*2.4;
+      const ez=tz+(hash01(ti*90+i+55)-0.5)*tr*2.4;
+      if(Math.hypot(ex-focus.x,ez-focus.z)>200)continue;
+      addObj(ex,ez,()=>{
+        const base=proj(ex,0,ez),topP=proj(ex,4.6,ez);
+        if(!base||!topP)return;
+        ctx.strokeStyle="#5a4030";
+        ctx.lineWidth=Math.max(1.4,focal*0.22/base.depth);
+        ctx.beginPath();ctx.moveTo(base.x,base.y);ctx.lineTo(topP.x,topP.y);ctx.stroke();
+        ctx.fillStyle=st.mode==="ranked"?"#dcebf2":"#2f6b2f";
+        ctx.beginPath();
+        ctx.arc(topP.x,topP.y,Math.max(2.4,focal*1.7/base.depth),0,Math.PI*2);
+        ctx.fill();
+      });
+    }
+  });
+  (st.vehicles||[]).forEach(v=>addObj(v.x,v.z,()=>{
+    const p=proj(v.x,0,v.z);if(!p)return;
+    const w=focal*2.1/p.depth,h=focal*0.95/p.depth;
+    ctx.fillStyle="#c9a227";
+    ctx.beginPath();ctx.roundRect(p.x-w/2,p.y-h,w,h,3);ctx.fill();
+    ctx.fillStyle="#22252a";
+    ctx.beginPath();ctx.roundRect(p.x-w*0.32,p.y-h*1.45,w*0.64,h*0.55,3);ctx.fill();
+  }));
+  (st.crates||[]).forEach(c=>addObj(c.x,c.z,()=>{
+    const p=proj(c.x,1.1,c.z);if(!p)return;
+    ctx.fillStyle="#f5a623";
+    ctx.font="bold "+Math.max(12,focal*1.1/p.depth)+"px sans-serif";
+    ctx.textAlign="center";ctx.fillText("★",p.x,p.y);
+  }));
+  const drawChar=(name,x,z,yaw,hp,alive,colors,speed,isFocus,team)=>{
+    const feet=proj(x,0,z);if(!feet)return;
+    const hgt=focal*1.78/feet.depth,wid=hgt*0.42;
+    const swing=Math.min(1,speed/5)*Math.sin(timeMs/130)*wid*0.34;
+    ctx.fillStyle="rgba(0,0,0,0.28)";
+    ctx.beginPath();ctx.ellipse(feet.x,feet.y,wid*0.62,hgt*0.05,0,0,Math.PI*2);ctx.fill();
+    if(!alive){
+      ctx.strokeStyle="rgba(255,255,255,0.8)";ctx.lineWidth=2.4;
+      ctx.beginPath();
+      ctx.moveTo(feet.x-wid*0.4,feet.y-hgt*0.3);ctx.lineTo(feet.x+wid*0.4,feet.y);
+      ctx.moveTo(feet.x+wid*0.4,feet.y-hgt*0.3);ctx.lineTo(feet.x-wid*0.4,feet.y);
+      ctx.stroke();return;
+    }
+    const hipY=feet.y-hgt*0.48,shoulderY=feet.y-hgt*0.8;
+    const shirt=css(colors[0],"#31517d"),pants=css(colors[1],"#2e3b2e");
+    const skin=css(colors[2],"#c08a5e"),hair=css(colors[3],"#17191c");
+    ctx.strokeStyle=pants;ctx.lineWidth=Math.max(2,wid*0.3);ctx.lineCap="round";
+    ctx.beginPath();ctx.moveTo(feet.x-wid*0.16,hipY);ctx.lineTo(feet.x-wid*0.2+swing,feet.y);ctx.stroke();
+    ctx.beginPath();ctx.moveTo(feet.x+wid*0.16,hipY);ctx.lineTo(feet.x+wid*0.2-swing,feet.y);ctx.stroke();
+    ctx.fillStyle=shirt;
+    ctx.beginPath();ctx.roundRect(feet.x-wid/2,shoulderY,wid,hipY-shoulderY+hgt*0.04,wid*0.22);ctx.fill();
+    ctx.fillStyle="rgba(20,26,22,0.55)";
+    ctx.beginPath();ctx.roundRect(feet.x-wid*0.36,shoulderY+hgt*0.05,wid*0.72,(hipY-shoulderY)*0.72,wid*0.16);ctx.fill();
+    const gunTip=proj(x+Math.sin(yaw)*1.25,1.32,z+Math.cos(yaw)*1.25);
+    const hand=proj(x+Math.sin(yaw)*0.55,1.3,z+Math.cos(yaw)*0.55);
+    ctx.strokeStyle=shirt;ctx.lineWidth=Math.max(2,wid*0.24);
+    if(hand){
+      ctx.beginPath();ctx.moveTo(feet.x-wid*0.44,shoulderY+hgt*0.06);ctx.lineTo(hand.x,hand.y);ctx.stroke();
+      ctx.beginPath();ctx.moveTo(feet.x+wid*0.44,shoulderY+hgt*0.06);ctx.lineTo(hand.x,hand.y);ctx.stroke();
+    }
+    if(gunTip&&hand){
+      ctx.strokeStyle="#1c1f24";ctx.lineWidth=Math.max(2.2,wid*0.17);
+      ctx.beginPath();ctx.moveTo(hand.x,hand.y);ctx.lineTo(gunTip.x,gunTip.y);ctx.stroke();
+    }
+    const headR=hgt*0.115,headY=shoulderY-headR*0.92;
+    ctx.fillStyle=skin;
+    ctx.beginPath();ctx.arc(feet.x,headY,headR,0,Math.PI*2);ctx.fill();
+    ctx.fillStyle=hair;
+    ctx.beginPath();ctx.arc(feet.x,headY-headR*0.18,headR,Math.PI,Math.PI*2);ctx.fill();
+    const labelY=headY-headR-Math.max(8,hgt*0.07);
+    ctx.font="bold "+Math.max(9,Math.min(15,hgt*0.11))+"px sans-serif";
+    ctx.textAlign="center";
+    ctx.fillStyle=isFocus?"#ffd23f":team===0?"#6ee7b7":"#fca5a5";
+    ctx.fillText(name,feet.x,labelY);
+    const bw=Math.max(24,wid*1.15);
+    ctx.fillStyle="rgba(0,0,0,0.6)";
+    ctx.fillRect(feet.x-bw/2,labelY+3,bw,4.4);
+    ctx.fillStyle=hp>35?"#34d399":"#ef4444";
+    ctx.fillRect(feet.x-bw/2,labelY+3,bw*Math.max(0,Math.min(100,hp))/100,4.4);
+    if(isFocus){
+      ctx.strokeStyle="rgba(245,166,35,0.9)";ctx.lineWidth=2.2;
+      ctx.beginPath();ctx.ellipse(feet.x,feet.y,wid*0.85,hgt*0.07,0,0,Math.PI*2);ctx.stroke();
+    }
+  };
+  (st.others||[]).forEach(o=>{
+    if(Math.hypot(o.x-focus.x,o.z-focus.z)<0.4&&o.n===focus.name)return;
+    addObj(o.x,o.z,()=>drawChar(o.n||"বট",o.x,o.z,o.yaw||0,o.hp||0,!!o.alive,
+      Array.isArray(o.c)?o.c:[],3.2,false,o.team===0?0:1));
+  });
+  addObj(focus.x,focus.z,()=>drawChar(focus.name,focus.x,focus.z,focus.yaw||0,
+    focus.hp,focus.alive,focus.colors||[],focus.speed||0,true,focus.team||0));
+  objs.sort((a,b)=>b.depth-a.depth);
+  objs.forEach(o=>o.draw());
+}
+function drawSpecMap(cv,st,zoom){
+  const ctx=cv.getContext("2d");if(!ctx)return;
+  const S=cv.width,C=S/2;
+  const arena=SPEC_ARENAS[st.mode]||null;
+  let half=arena?arena.half+8:470,cx=arena?arena.x:0,cz=arena?arena.z:0;
+  if(zoom){half=85;cx=st.x||0;cz=st.z||0;}
+  const sc=C/half,mx=x=>C+(x-cx)*sc,mz=z=>C+(z-cz)*sc;
+  ctx.clearRect(0,0,S,S);
+  ctx.fillStyle="#1b506e";ctx.fillRect(0,0,S,S);
+  if(arena){
+    ctx.fillStyle=st.mode==="clash"?"#cabfa8":st.mode==="lonewolf"?"#9aa0a4":"#a8b89a";
+    ctx.fillRect(mx(arena.x-arena.half),mz(arena.z-arena.half),arena.half*2*sc,arena.half*2*sc);
+    ctx.strokeStyle="#e33f2e";ctx.lineWidth=2;
+    ctx.strokeRect(mx(arena.x-arena.half),mz(arena.z-arena.half),arena.half*2*sc,arena.half*2*sc);
+  }else{
+    ctx.fillStyle=st.mode==="ranked"?"#dfe9f0":"#5d8a3c";
+    ctx.beginPath();ctx.arc(mx(0),mz(0),400*sc,0,Math.PI*2);ctx.fill();
+    ctx.strokeStyle="rgba(216,192,138,.9)";ctx.lineWidth=Math.max(2,26*sc);
+    ctx.beginPath();ctx.arc(mx(0),mz(0),386*sc,0,Math.PI*2);ctx.stroke();
+    ctx.font="bold "+Math.max(11,S/34)+"px sans-serif";ctx.textAlign="center";
+    SPEC_TOWNS.forEach(([name,x,z])=>{
+      ctx.fillStyle="#f5a623";ctx.beginPath();ctx.arc(mx(x),mz(z),3,0,Math.PI*2);ctx.fill();
+      ctx.fillStyle="rgba(255,255,255,.95)";ctx.fillText(name,mx(x),mz(z)-6);
+    });
+    const zone=st.zone||{x:0,z:0,r:470,nx:0,nz:0,nr:470};
+    ctx.fillStyle="rgba(63,169,245,.16)";
+    ctx.beginPath();ctx.rect(0,0,S,S);
+    ctx.arc(mx(zone.x),mz(zone.z),Math.max(0,zone.r*sc),0,Math.PI*2,true);
+    ctx.fill("evenodd");
+    ctx.strokeStyle="#fff";ctx.lineWidth=1.8;
+    ctx.beginPath();ctx.arc(mx(zone.nx),mz(zone.nz),Math.max(0,zone.nr*sc),0,Math.PI*2);ctx.stroke();
+    ctx.strokeStyle="#3fa9f5";ctx.lineWidth=3;
+    ctx.beginPath();ctx.arc(mx(zone.x),mz(zone.z),Math.max(0,zone.r*sc),0,Math.PI*2);ctx.stroke();
+  }
+  (st.vehicles||[]).forEach(v=>{ctx.fillStyle="#ffd97a";ctx.fillRect(mx(v.x)-3,mz(v.z)-3,6,6);});
+  (st.crates||[]).forEach(c=>{
+    ctx.fillStyle="#f5a623";ctx.font="bold "+Math.max(14,S/26)+"px sans-serif";ctx.textAlign="center";
+    ctx.fillText("★",mx(c.x),mz(c.z)+5);
+  });
+  (st.shots||[]).forEach(sh=>{
+    ctx.fillStyle="#ff5040";ctx.beginPath();ctx.arc(mx(sh.x),mz(sh.z),4,0,Math.PI*2);ctx.fill();
+  });
+  (st.others||[]).forEach(o=>{
+    const x=mx(o.x),y=mz(o.z);
+    if(x<-12||y<-12||x>S+12||y>S+12)return;
+    if(!o.alive){
+      ctx.strokeStyle="rgba(255,255,255,.55)";ctx.lineWidth=2;
+      ctx.beginPath();ctx.moveTo(x-4,y-4);ctx.lineTo(x+4,y+4);
+      ctx.moveTo(x+4,y-4);ctx.lineTo(x-4,y+4);ctx.stroke();return;
+    }
+    ctx.fillStyle=o.team===0?"#34d399":"#ef4444";
+    ctx.strokeStyle="#fff";ctx.lineWidth=1.6;
+    ctx.beginPath();ctx.arc(x,y,zoom?7:5.4,0,Math.PI*2);ctx.fill();ctx.stroke();
+    if(zoom){
+      ctx.fillStyle="rgba(255,255,255,.95)";
+      ctx.font="bold "+Math.max(11,S/36)+"px sans-serif";ctx.textAlign="center";
+      ctx.fillText((o.n||"বট")+" "+(o.hp||0),x,y-11);
+    }
+  });
+  const px=mx(st.x||0),py=mz(st.z||0);
+  ctx.strokeStyle="rgba(245,166,35,.85)";ctx.lineWidth=2.4;
+  ctx.beginPath();ctx.arc(px,py,zoom?17:13,0,Math.PI*2);ctx.stroke();
+  ctx.save();ctx.translate(px,py);
+  ctx.rotate(Math.atan2(Math.sin(st.yaw||0),-Math.cos(st.yaw||0))+Math.PI);
+  ctx.fillStyle=(st.hp||0)>0?"#fff":"#9ca3af";
+  ctx.strokeStyle="#f5a623";ctx.lineWidth=2;
+  const a=zoom?12:9.5;
+  ctx.beginPath();ctx.moveTo(0,-a);ctx.lineTo(a*.66,a*.72);
+  ctx.lineTo(0,a*.34);ctx.lineTo(-a*.66,a*.72);
+  ctx.closePath();ctx.fill();ctx.stroke();ctx.restore();
+}
+// ---- top-up orders + settings (private server, signed admin) ----
+let topupOrders=null,topupCfg=null,topupMsg="",topupBusy=false;
+const TOPUP_DEFAULT={enabled:true,firstBonusDouble:true,
+  methods:[{id:"nagad",label:"নগদ (Nagad)",enabled:true,number:""},
+    {id:"bkash",label:"বিকাশ (bKash)",enabled:false,number:""},
+    {id:"rocket",label:"রকেট (Rocket)",enabled:false,number:""}],
+  packs:[{id:"d25",kind:"pack",diamonds:25,priceBdt:20,bonusPct:0,tag:"",daily:0,days:0},
+    {id:"d50",kind:"pack",diamonds:50,priceBdt:40,bonusPct:0,tag:"",daily:0,days:0},
+    {id:"d115",kind:"pack",diamonds:115,priceBdt:85,bonusPct:5,tag:"জনপ্রিয়",daily:0,days:0},
+    {id:"d240",kind:"pack",diamonds:240,priceBdt:170,bonusPct:8,tag:"",daily:0,days:0},
+    {id:"d610",kind:"pack",diamonds:610,priceBdt:420,bonusPct:10,tag:"সেরা অফার",daily:0,days:0},
+    {id:"d1240",kind:"pack",diamonds:1240,priceBdt:840,bonusPct:12,tag:"",daily:0,days:0},
+    {id:"d2530",kind:"pack",diamonds:2530,priceBdt:1680,bonusPct:15,tag:"মেগা",daily:0,days:0},
+    {id:"weekly",kind:"weekly",diamonds:20,priceBdt:120,bonusPct:0,tag:"সাপ্তাহিক",daily:20,days:7},
+    {id:"monthly",kind:"monthly",diamonds:50,priceBdt:450,bonusPct:0,tag:"মাসিক",daily:50,days:30}]};
+function topupServer(){return (localStorage.getItem("br-server-url")||"https://headshot-royale.onrender.com").replace(/\/$/,"");}
+async function topupPost(path,route,extra){
+  // Money endpoints need a real server admin session (no signed fallback).
+  let token="";try{token=sessionStorage.getItem("br-admin-server-token")||"";}catch(e){}
+  if(!token)return {ok:false,error:"টপ আপের জন্য সার্ভার অ্যাডমিন লগইন লাগবে। গেমে অ্যাকাউন্ট বেঁধে এডমিন ক্লেইম করে, তারপর এখানে একই ইউজারনেম/পাসওয়ার্ড দিয়ে আবার লগইন করো।"};
+  const res=await fetch(topupServer()+path,{method:"POST",
+    headers:{"Content-Type":"application/json"},
+    body:JSON.stringify({sessionToken:token,...(extra||{})})});
+  return res.json().catch(()=>({ok:false,error:"সার্ভার উত্তর দেয়নি।"}));
+}
+async function loadTopup(){
+  if(topupBusy)return;topupBusy=true;
+  try{
+    const j=await topupPost("/admin/topup/orders","topup-orders",{status:""});
+    if(j.ok){topupOrders=j.orders||[];topupCfg=j.config||TOPUP_DEFAULT;topupMsg="";}
+    else topupMsg=j.error||"অর্ডার দেখা যাচ্ছে না।";
+  }catch(e){topupMsg="ইন্টারনেট নেই — সার্ভারের অর্ডার দেখা যাচ্ছে না।";}
+  topupBusy=false;
+  if(tab==="topup")render();
+}
+async function decideTopup(id,approve){
+  const reasonEl=document.querySelector(`[data-reject-reason="${id}"]`);
+  topupBusy=true;render();
+  try{
+    const j=await topupPost("/admin/topup/decide","topup-decide",
+      {orderId:id,approve,reason:approve?"":(reasonEl?reasonEl.value.trim():"")});
+    if(j.ok){toast(approve?"Approve হয়েছে 💎":"অর্ডার বাতিল হয়েছে");topupMsg="";}
+    else topupMsg=j.error||"সিদ্ধান্ত দেওয়া যায়নি।";
+  }catch(e){topupMsg="ইন্টারনেট নেই — সিদ্ধান্ত পাঠানো যায়নি।";}
+  topupBusy=false;
+  await loadTopup();
+}
+function readTopupCfgFromForm(){
+  const cfg=JSON.parse(JSON.stringify(topupCfg||TOPUP_DEFAULT));
+  cfg.enabled=$("tuEnabled").checked;
+  cfg.firstBonusDouble=$("tuFirstDouble").checked;
+  cfg.methods=cfg.methods.map(m=>({...m,
+    enabled:document.querySelector(`[data-tu-method-on="${m.id}"]`).checked,
+    number:document.querySelector(`[data-tu-method-num="${m.id}"]`).value.replace(/[^0-9+]/g,"")}));
+  cfg.packs=cfg.packs.map(p=>{
+    const num=(f)=>Math.max(0,Math.round(Number(document.querySelector(`[data-tu-pack="${p.id}:${f}"]`).value)||0));
+    return {...p,diamonds:num("diamonds"),priceBdt:num("priceBdt"),
+      bonusPct:Math.min(200,num("bonusPct")),daily:num("daily"),days:num("days")};
+  });
+  return cfg;
+}
+async function saveTopupCfg(){
+  const cfg=readTopupCfgFromForm();
+  topupBusy=true;render();
+  try{
+    const j=await topupPost("/admin/topup/config","topup-config",{config:cfg});
+    if(j.ok){topupCfg=j.config;topupMsg="";toast("টপ আপ সেটিংস সেভ হয়েছে ✓");}
+    else topupMsg=j.error||"সেটিংস সেভ হয়নি।";
+  }catch(e){topupMsg="ইন্টারনেট নেই — সেটিংস সেভ হয়নি। নেট এলে আবার সেভ করো।";}
+  topupBusy=false;render();
+}
+function topupHtml(){
+  const cfg=topupCfg||TOPUP_DEFAULT;
+  const orders=topupOrders||[];
+  const pending=orders.filter(o=>o.status==="pending").length;
+  const statusLabel={pending:"অপেক্ষা",approved:"সফল",rejected:"বাতিল"};
+  const statusColor={pending:"#f5a623",approved:"#34d399",rejected:"#f87171"};
+  const sorted=[...orders].sort((a,b)=>
+    (a.status==="pending"?0:1)-(b.status==="pending"?0:1)||b.createdAt-a.createdAt);
+  return `<div class="card"><h2>${ic("diamond")} টপ আপ অর্ডার
+    <span class="badge">অপেক্ষায় ${pending}</span></h2>
+    <p class="sub">নগদ/বিকাশ অ্যাপে TrxID মিলিয়ে দেখে তারপর Approve করো।
+    Approve করলেই সার্ভার থেকে ডায়মন্ড যাবে আর প্লেয়ার মেইল পাবে।</p>
+    ${topupMsg?`<div class="warn">${esc(topupMsg)}</div>`:""}
+    <button class="sky" id="tuRefresh" ${topupBusy?"disabled":""}>রিফ্রেশ</button>
+    ${topupOrders===null?'<p class="sub" style="margin-top:8px">অর্ডার আনা হচ্ছে…</p>'
+      :sorted.length===0?'<p class="sub" style="margin-top:8px">এখনো কোনো টপ আপ অর্ডার নেই।</p>'
+      :sorted.map(o=>`<div class="item" style="align-items:flex-start">
+        <div class="grow">
+          <b>${esc(o.nickname)} <span style="color:${statusColor[o.status]||"#fff"}">• ${statusLabel[o.status]||esc(o.status)}</span></b>
+          <span>UID ${esc(o.uid)} • @${esc(o.target)} • ${esc(o.packName)} — ${o.totalDiamonds}💎 • ৳${o.amountBdt}</span>
+          <span>${esc(o.method)} • TrxID <b style="color:#fff">${esc(o.trxId)}</b> • প্রেরক ${esc(o.sender)} • ${new Date(o.createdAt).toLocaleString("bn-BD")}</span>
+          ${o.status==="rejected"&&o.rejectReason?`<span style="color:#f87171">কারণ: ${esc(o.rejectReason)}</span>`:""}
+          ${o.status==="pending"?`<div class="row" style="margin-top:8px">
+            <button class="green" data-tu-approve="${esc(o.id)}" ${topupBusy?"disabled":""}>✓ Approve (${o.totalDiamonds}💎)</button>
+            <input data-reject-reason="${esc(o.id)}" placeholder="বাতিলের কারণ" aria-label="বাতিলের কারণ" style="flex:1;min-width:140px">
+            <button class="red" data-tu-reject="${esc(o.id)}" ${topupBusy?"disabled":""}>✕ Reject</button>
+          </div>`:""}
+        </div></div>`).join("")}
+  </div>
+  <div class="card"><h2>${ic("gear")} টপ আপ সেটিংস</h2>
+    <label style="display:flex;gap:8px;align-items:center;font-weight:900">
+      <input type="checkbox" id="tuEnabled" ${cfg.enabled?"checked":""} style="width:22px;height:22px"> টপ আপ চালু</label>
+    <label style="display:flex;gap:8px;align-items:center;font-weight:900;margin-top:8px">
+      <input type="checkbox" id="tuFirstDouble" ${cfg.firstBonusDouble?"checked":""} style="width:22px;height:22px"> প্রথম টপ আপে বোনাস ডাবল</label>
+    ${cfg.methods.map(m=>`<div class="row" style="margin-top:10px;align-items:center">
+      <label style="display:flex;gap:8px;align-items:center;font-weight:900;min-width:130px">
+        <input type="checkbox" data-tu-method-on="${m.id}" ${m.enabled?"checked":""} style="width:22px;height:22px"> ${esc(m.label)}</label>
+      <input data-tu-method-num="${m.id}" value="${esc(m.number||"")}" inputmode="numeric"
+        placeholder="তোমার পেমেন্ট নম্বর (01XXXXXXXXX)" aria-label="${esc(m.label)} নম্বর" style="flex:1;min-width:180px">
+      ${m.number?"":'<span class="sub">নম্বর না দিলে প্লেয়ার দেখবে “শীঘ্রই আসছে”</span>'}
+    </div>`).join("")}
+    <div style="overflow-x:auto;margin-top:12px"><table style="width:100%;min-width:560px;border-collapse:collapse;font-size:14px">
+      <tr style="text-align:left;color:rgba(255,255,255,.55)">
+        <th>প্যাক</th><th>ডায়মন্ড</th><th>দাম ৳</th><th>বোনাস %</th><th>প্রতিদিন</th><th>দিন</th></tr>
+      ${cfg.packs.map(p=>`<tr style="border-top:1px solid rgba(255,255,255,.1)">
+        <td style="font-weight:900;padding:6px 4px">${p.kind==="pack"?p.diamonds+"💎":esc(p.tag)}</td>
+        ${["diamonds","priceBdt","bonusPct","daily","days"].map(f=>
+          `<td style="padding:4px"><input type="number" min="0" value="${p[f]}"
+            data-tu-pack="${p.id}:${f}" aria-label="${p.id} ${f}" style="width:84px"></td>`).join("")}
+      </tr>`).join("")}
+    </table></div>
+    <button class="amber" id="tuSave" ${topupBusy?"disabled":""}
+      style="width:100%;margin-top:12px">টপ আপ সেটিংস সেভ করো</button>
+  </div>`;
+}
+function bindTopup(){
+  if(topupOrders===null&&!topupBusy)void loadTopup();
+  const r=$("tuRefresh");if(r)r.onclick=()=>void loadTopup();
+  document.querySelectorAll("[data-tu-approve]").forEach(b=>
+    b.onclick=()=>void decideTopup(b.dataset.tuApprove,true));
+  document.querySelectorAll("[data-tu-reject]").forEach(b=>
+    b.onclick=()=>void decideTopup(b.dataset.tuReject,false));
+  const s=$("tuSave");if(s)s.onclick=()=>void saveTopupCfg();
+}
+function render(){
+  const app=$("app");
+  if(!db){app.innerHTML=loginHtml(true);bindLogin(true);return;}
+  if(!me){app.innerHTML=loginHtml(false);bindLogin(false);return;}
+  const pages={dash:dashHtml,players:playersHtml,spectate:spectateHtml,studio:studioHtml,events:eventsHtml,control:controlHtml,redeem:redeemHtml,topup:topupHtml,mod:modHtml,sync:syncHtml};
+  app.innerHTML=
+    `<h1><svg width="46" height="46" viewBox="0 0 120 120" style="vertical-align:-12px"><path d="M60 2 C66 14 78 20 82 34 C85 45 82 54 78 60 L42 60 C38 54 35 45 38 34 C42 20 54 14 60 2 Z" fill="#f97316"/><circle cx="60" cy="66" r="34" fill="#160b06" stroke="#0e7a3d" stroke-width="5"/><g stroke="#fff" stroke-width="5" stroke-linecap="round"><path d="M60 36 v14 M60 82 v14 M30 66 h14 M76 66 h14"/></g><path d="M60 48 C65 56 67 62 67 70 L67 84 L53 84 L53 70 C53 62 55 56 60 48 Z" fill="#f5a623"/><circle cx="60" cy="66" r="3.2" fill="#e0232e"/></svg> HEADSHOT <span style="color:#f5a623">ROYALE</span> <span class="badge">ADMIN</span></h1><div class="sub">@${esc(me)} • অ্যাডমিন প্যানেল</div>`+
+    publishBarHtml()+pages[tab]()+tabsHtml();
+  bindPage();
+}
+function tabsHtml(){
+  const t=[["dash","home","ড্যাশ"],["players","users","প্লেয়ার"],["spectate","eye","স্পেক্টেট"],["studio","palette","স্টুডিও"],["events","party","ইভেন্ট"],["control","gear","কন্ট্রোল"],["redeem","ticket","রিডিম"],["topup","diamond","টপ আপ"],["mod","shield","মড"],["sync","sync","সিঙ্ক"]];
+  return `<nav class="tabs">${t.map(([id,icon,l])=>`<button data-tab="${id}" class="${tab===id?"on":""}">${ic(icon)}${l}</button>`).join("")}</nav>`;
+}
+function loginHtml(needImport){
+  return `<h1><svg width="46" height="46" viewBox="0 0 120 120" style="vertical-align:-12px"><path d="M60 2 C66 14 78 20 82 34 C85 45 82 54 78 60 L42 60 C38 54 35 45 38 34 C42 20 54 14 60 2 Z" fill="#f97316"/><circle cx="60" cy="66" r="34" fill="#160b06" stroke="#0e7a3d" stroke-width="5"/><g stroke="#fff" stroke-width="5" stroke-linecap="round"><path d="M60 36 v14 M60 82 v14 M30 66 h14 M76 66 h14"/></g><path d="M60 48 C65 56 67 62 67 70 L67 84 L53 84 L53 70 C53 62 55 56 60 48 Z" fill="#f5a623"/><circle cx="60" cy="66" r="3.2" fill="#e0232e"/></svg> HEADSHOT <span style="color:#f5a623">ROYALE</span> <span class="badge">ADMIN</span></h1>
+  <div class="sub">শেষ পর্যন্ত বেঁচে থাকো! — অ্যাডমিন কনসোল</div>
+  ${needImport?`<div class="warn">প্রথমে গেম থেকে ডেটা আনতে হবে:<br>
+    ১) গেম খোলো → সেটিংস → অ্যাডমিন ট্যাব<br>
+    ২) "ডেটা কোড কপি করো" চাপো<br>
+    ৩) এখানে এসে কোডটা বসাও</div>
+    <div class="card"><h2>ডেটা কোড বসাও</h2>
+      <textarea id="imp" rows="4" placeholder="BRDB1.… কোডটা এখানে বসাও"></textarea>
+      <div class="row"><button class="sky" id="pasteBtn">${ic("copy")} পেস্ট করো</button>
+      <button class="amber" id="impBtn">ডেটা আনো</button></div>
+    </div>`:""}
+  <div class="card"><h2>অ্যাডমিন লগইন</h2>
+    <label>গেমের ইউজারনেম</label><input id="lu" autocomplete="username" placeholder="username">
+    <label>পাসওয়ার্ড</label><input id="lp" type="password" autocomplete="current-password" placeholder="পাসওয়ার্ড">
+    <button class="primary" id="loginBtn" ${needImport?"disabled":""}>লগইন করো</button>
+    <p class="sub" style="margin-top:8px">শুধু অ্যাডমিন অ্যাকাউন্ট ঢুকতে পারবে। পুরো ডেটা কোড দিয়ে আনা-নেওয়া করতে হয় (Android-এ এক অ্যাপ অন্য অ্যাপের ডেটা পড়তে পারে না), তবে ডিজাইন/ইভেন্ট/রিডিম কোড/ঘোষণা/গেম কন্ট্রোল সেভ করলেই ইন্টারনেটে নিজে থেকে গেমে প্রকাশ হয়ে যায়।</p>
+  </div>`;
+}
+function bindLogin(needImport){
+  if(needImport){
+    $("pasteBtn").onclick=()=>{const v=clipPaste();if(v)$("imp").value=v;else toast("ক্লিপবোর্ড খালি — নিজে পেস্ট করো");};
+    $("impBtn").onclick=()=>{
+      try{importCode($("imp").value);toast("ডেটা এসেছে! এখন লগইন করো");render();}
+      catch(e){toast("কোডটা ঠিক নেই — পুরোটা কপি হয়েছে কিনা দেখো");}
+    };
+  }
+  $("loginBtn").onclick=()=>{
+    const u=$("lu").value.trim().toLowerCase(),p=$("lp").value;
+    const acc=db&&db.accounts[u];
+    if(!acc){toast("এই ইউজারনেমের অ্যাকাউন্ট নেই");return;}
+    if(hashSecret(p,acc.salt)!==acc.passHash){toast("পাসওয়ার্ড ভুল হয়েছে");return;}
+    if(!acc.isAdmin){toast("এই অ্যাকাউন্ট অ্যাডমিন না — ঢুকতে পারবে না");return;}
+    if((acc.bannedUntil||0)>Date.now()){toast("অ্যাকাউন্ট ব্যান করা আছে");return;}
+    me=u;try{localStorage.setItem("br-admin-me",u);}catch(e){}
+    // Server admin session for top-up money endpoints (same credentials).
+    void fetch((localStorage.getItem("br-server-url")||"https://headshot-royale.onrender.com").replace(/\/$/,"")+"/auth/login",
+      {method:"POST",headers:{"Content-Type":"application/json"},
+       body:JSON.stringify({username:u,password:p,remember:false})})
+      .then(r=>r.json()).then(j=>{
+        try{
+          if(j&&j.ok&&j.isAdmin&&j.sessionToken)
+            sessionStorage.setItem("br-admin-server-token",j.sessionToken);
+          else sessionStorage.removeItem("br-admin-server-token");
+        }catch(e){}
+      }).catch(()=>{});
+    toast("স্বাগতম, অ্যাডমিন!");render();
+    startResponder();
+    if(db.contentPendingPublish)void publishBundle(false);
+  };
+}
+function dashHtml(){
+  const accs=Object.values(db.accounts);
+  const now=Date.now();
+  const online=accs.filter(a=>now-(a.lastSeen||0)<5*60*1000).length;
+  const banned=accs.filter(a=>(a.bannedUntil||0)>now).length;
+  const c=content();
+  const day0=new Date();day0.setHours(0,0,0,0);
+  const matchesToday=(db.matchLog||[]).filter(m=>m.at>=day0.getTime()).length;
+  const newToday=accs.filter(a=>(a.createdAt||0)>=day0.getTime()).length;
+  const eco=accs.reduce((t,a)=>{const sv=saveOf(a);t.c+=sv.coins||0;t.d+=sv.diamonds||0;return t;},{c:0,d:0});
+  const granted=(db.rewardMail||[]).reduce((t,m)=>{t.c+=m.coins||0;t.d+=m.diamonds||0;return t;},{c:0,d:0});
+  const modeCount={};(db.matchLog||[]).forEach(m=>modeCount[m.mode]=(modeCount[m.mode]||0)+1);
+  const modes=Object.entries(modeCount).sort((a,b)=>b[1]-a[1]).slice(0,4);
+  const maint=cfg().maintenance||{};
+  return `<div class="card"><div class="grid3">
+    <div class="stat"><b>${accs.length}</b><span>মোট প্লেয়ার</span></div>
+    <div class="stat"><b>${online}</b><span>অনলাইন (শেষ সিঙ্কে)</span></div>
+    <div class="stat"><b>${matchesToday}</b><span>আজ ম্যাচ</span></div>
+    <div class="stat"><b>${Object.keys(db.rooms||{}).length}</b><span>লাইভ রুম</span></div>
+    <div class="stat"><b>${newToday}</b><span>আজ নতুন</span></div>
+    <div class="stat"><b>${banned}</b><span>ব্যান করা</span></div>
+    <div class="stat"><b>${c.items.filter(i=>i.published).length}</b><span>প্রকাশিত ডিজাইন</span></div>
+    <div class="stat"><b>${c.events.filter(e=>e.published).length}</b><span>চলতি ইভেন্ট</span></div>
+    <div class="stat"><b>${(db.rewardMail||[]).length}</b><span>গিফট মেইল</span></div>
+  </div>
+  <p class="sub" style="margin-top:10px">${ic("coin","sm")} প্লেয়ারদের কাছে মোট ${eco.c.toLocaleString("en-US")} কয়েন • ${eco.d.toLocaleString("en-US")} ডায়মন্ড<br>
+  ${ic("gift","sm")} গিফটে দেওয়া হয়েছে ${granted.c.toLocaleString("en-US")} কয়েন • ${granted.d.toLocaleString("en-US")} ডায়মন্ড
+  ${modes.length?'<br>'+ic("gamepad","sm")+" জনপ্রিয় মোড: "+modes.map(([m,n])=>esc(m)+" ("+n+")").join(" • "):""}</p>
+  <div class="grid3" style="margin-top:10px">
+    <button class="sky" id="qaAnn">${ic("mega")} ঘোষণা</button>
+    <button class="amber" id="qaGift">${ic("gift")} সবাইকে গিফট</button>
+    <button class="${maint.on?"green":"red"}" id="qaMaint">${ic("wrench")} ${maint.on?"মেইনটেন্যান্স বন্ধ":"মেইনটেন্যান্স"}</button>
+  </div></div>
+  ${dashChartHtml()}
+  <div class="card"><h2>${ic("gamepad")} গেম কন্ট্রোল</h2>
+    ${(()=>{let cfg={};try{cfg=JSON.parse(db.gameConfig||"{}");}catch(e){}
+      const v=(k,d)=>cfg[k]!=null?cfg[k]:d;
+      return `<div class="grid2">
+      <div><label>বট কঠিনতা (0.3–2.5)</label><input id="gcSkill" type="number" step="0.1" value="${v("botSkill",1)}"></div>
+      <div><label>ম্যাচে মোট প্লেয়ার/বট (4–40)</label><input id="gcTotal" type="number" value="${v("botTotal",20)}"></div>
+      <div><label>জোন স্পিড (0.4–3)</label><input id="gcZone" type="number" step="0.1" value="${v("zoneSpeed",1)}"></div>
+      <div><label>লুট পরিমাণ (0.3–2.5)</label><input id="gcLoot" type="number" step="0.1" value="${v("lootRate",1)}"></div>
+      </div>
+      <label>মেইনটেন্যান্স মোড</label>
+      <select id="gcMaint"><option value="off" ${!(cfg.maintenance&&cfg.maintenance.on)?"selected":""}>বন্ধ</option>
+      <option value="on" ${cfg.maintenance&&cfg.maintenance.on?"selected":""}>চালু</option></select>
+      <input id="gcMaintMsg" placeholder="মেইনটেন্যান্স বার্তা" value="${esc((cfg.maintenance||{}).message||"")}">
+      <button class="amber" id="gcSave" style="width:100%;margin-top:10px">গেম কন্ট্রোল সেভ করো</button>`;})()}
+  </div>
+  <div class="warn">গিফট/ডিজাইন/ইভেন্ট/কোড/কন্ট্রোল সেভ করলেই অনলাইনে গেমে প্রকাশ হয় — প্লেয়ার লবিতে ঢুকলেই মেইলে পাবে। ব্যান/র‍্যাংক/লেভেলের মতো সরাসরি বদল ডেটা কোডে (সিঙ্ক ট্যাব) গেমে বসাতে হয়।</div>
+  <div class="card"><h2>${ic("coin")} সবাইকে ইভো টোকেন পাঠাও</h2>
+    <div class="row"><input id="tokN" type="number" value="50" aria-label="টোকেন পরিমাণ">
+    <button class="amber" id="tokBtn">মেইলে পাঠাও</button></div>
+  </div>
+  <div class="card"><h2>${ic("mega")} ঘোষণা পাঠাও</h2>
+    <input id="annT" placeholder="ঘোষণার শিরোনাম"><input id="annB" placeholder="বিস্তারিত (ঐচ্ছিক)">
+    <button class="primary" id="annBtn">সবার কাছে পাঠাও</button>
+  </div>
+  <button class="red" id="logoutBtn" style="width:100%;margin-top:14px">লগআউট</button>`;
+}
+function dashChartHtml(){
+  const accs=Object.entries(db.accounts);
+  const days=[];
+  for(let i=6;i>=0;i--){
+    const d=new Date();d.setHours(0,0,0,0);d.setDate(d.getDate()-i);
+    const end=d.getTime()+86400000;
+    days.push({label:d.toLocaleDateString("bn-BD",{weekday:"short"}),
+      n:accs.filter(([,a])=>{const t=a.createdAt?new Date(a.createdAt).getTime():0;
+        return t>=d.getTime()&&t<end;}).length});
+  }
+  const max=Math.max(1,...days.map(d=>d.n));
+  const top=accs.map(([u,a])=>{let sv={};try{sv=JSON.parse(a.saveJson||"{}");}catch(e){}
+    return {u,name:a.displayName||u,wins:sv.wins||0,kills:sv.kills||0};})
+    .sort((x,y)=>y.wins-x.wins||y.kills-x.kills).slice(0,5);
+  return `<div class="card"><h2>${ic("chart")} শেষ ৭ দিনে নতুন অ্যাকাউন্ট</h2>
+    <div style="display:flex;align-items:flex-end;gap:6px;height:96px">
+    ${days.map(d=>`<div style="flex:1;text-align:center">
+      <div style="background:linear-gradient(180deg,#34d399,#059669);border-radius:6px 6px 0 0;height:${Math.max(4,d.n/max*70)}px"></div>
+      <div class="sub">${esc(d.label)}<br>${d.n}</div></div>`).join("")}
+    </div></div>
+  ${top.length?`<div class="card"><h2>${ic("trophy")} টপ প্লেয়ার</h2>
+    ${top.map((t,i)=>`<div class="item"><div class="grow"><b>${i+1}. ${esc(t.name)}</b>
+      <span>@${esc(t.u)} • ${t.wins} জয় • ${t.kills} কিল</span></div></div>`).join("")}
+  </div>`:""}`;
+}
+let pFilter="all",pSort="level";
+function filteredPlayers(q){
+  const now=Date.now();
+  let list=Object.entries(db.accounts).filter(([u,a])=>{
+    if(q&&!u.includes(q)&&!(a.displayName||"").toLowerCase().includes(q)&&!(a.uid||"").includes(q))return false;
+    if(pFilter==="online")return now-(a.lastSeen||0)<5*60*1000;
+    if(pFilter==="banned")return (a.bannedUntil||0)>now;
+    if(pFilter==="admin")return !!a.isAdmin;
+    if(pFilter==="new")return now-(a.createdAt||0)<7*86400000;
+    return true;
+  });
+  const sv=u=>saveOf(db.accounts[u]);
+  list.sort((x,y)=>pSort==="kills"?(sv(y[0]).kills||0)-(sv(x[0]).kills||0)
+    :pSort==="seen"?(y[1].lastSeen||0)-(x[1].lastSeen||0)
+    :levelOf(sv(y[0]))-levelOf(sv(x[0])));
+  return list;
+}
+function playersHtml(){
+  const accs=Object.entries(db.accounts);
+  const chips=[["all","সবাই"],["online","অনলাইন"],["banned","ব্যান"],["admin","অ্যাডমিন"],["new","নতুন"]];
+  return `<div class="card"><h2>${ic("users")} প্লেয়ার (${accs.length})</h2>
+  <input id="pq" placeholder="ইউজারনেম / UID খুঁজো">
+  <div class="chipRow">${chips.map(([id,l])=>`<button class="chip ${pFilter===id?"on":""}" data-pfilter="${id}">${l}</button>`).join("")}
+  <select id="pSort" style="width:auto;margin:0;padding:7px 10px;font-size:12px">
+    <option value="level" ${pSort==="level"?"selected":""}>লেভেল অনুযায়ী</option>
+    <option value="kills" ${pSort==="kills"?"selected":""}>কিল অনুযায়ী</option>
+    <option value="seen" ${pSort==="seen"?"selected":""}>শেষ অনলাইন</option>
+  </select></div>
+  <div id="plist">${filteredPlayers("").map(([u,a])=>playerRow(u,a)).join("")||'<p class="sub">কোনো অ্যাকাউন্ট নেই</p>'}</div>
+  <div class="grid2" style="margin-top:10px">
+    <button class="amber" id="bulkGift">${ic("gift")} সবাইকে গিফট</button>
+    <button id="exportPlayers">${ic("copy")} প্লেয়ার লিস্ট কপি</button>
+  </div></div>`;
+}
+function specLiveOf(u,a){
+  const dir=a&&a.uid?specDir.get(a.uid):null;
+  if(dir&&Date.now()-dir.at<45000)return dir;
+  return null;
+}
+function playerRow(u,a){
+  const now=Date.now();
+  const live=specLiveOf(u,a);
+  const status=live?live.status:"offline";
+  const reason=specReason(status,!!live);
+  return `<div class="item" data-user="${esc(u)}" style="flex-wrap:wrap">
+    <span class="dot" style="background:${status==="match"?"#f87171":live?"#34d399":"rgba(255,255,255,.3)"}"></span>
+    <div class="grow" style="flex:1 1 170px"><b>${esc(a.displayName||u)} ${a.isAdmin?'<span class="badge">ADMIN</span>':""}</b>
+    <span style="display:block">@${esc(u)} • UID ${esc(a.uid||"-")} • Lv.${levelOf(saveOf(a))}${(a.bannedUntil||0)>now?" • ব্যান":""}${(a.mutedUntil||0)>now?" • মিউট":""}</span>
+    <span style="display:block">${esc(specStatusLabel(status,live?live.mode:""))}</span>
+    ${reason?'<span class="specReason">'+esc(reason)+'</span>':""}</div>
+    <div style="display:flex;gap:6px;margin-left:auto">
+      <button class="small red" data-act="spec" data-u="${esc(u)}" ${reason?"disabled":""} aria-label="${esc(u)}-কে স্পেক্ট করো">${ic("eye","sm")} স্পেক্ট করো</button>
+      <button class="small sky" data-act="gift" data-u="${esc(u)}" aria-label="${esc(u)}-কে গিফট পাঠাও">${ic("gift","sm")} গিফট</button>
+      <button class="small" data-act="menu" data-u="${esc(u)}" aria-label="${esc(u)}-এর মেনু">${ic("dots","sm")}</button>
+    </div>
+  </div>`;
+}
+function studioHtml(){
+  const c=content();
+  const guns=["svd","ak47","mp40","m1887","awm","m4a1","xm8","scar","groza","bizon","vector","kord","woodpecker","deagle","m590","kar98"];
+  return `<div class="card"><h2>${ic("palette")} নতুন পোশাক / গান স্কিন ডিজাইন</h2>
+    <div class="row">
+      <div><label>প্রধান রং</label><input type="color" id="stP" value="#e33f2e"></div>
+      <div><label>দ্বিতীয় রং</label><input type="color" id="stS" value="#22252a"></div>
+      <div><label>গ্লো রং</label><input type="color" id="stA" value="#ffd23f"></div>
+    </div>
+    <div id="stPrev" style="height:64px;border-radius:14px;margin-top:10px;border:2px solid rgba(255,255,255,.3)"></div>
+    <input id="stName" placeholder="নাম দাও (যেমন: আগুনের জ্যাকেট)">
+    <div class="grid2">
+      <select id="stCat">
+        <option value="bundle">বান্ডল পোশাক</option><option value="top">টপ</option>
+        <option value="bottom">প্যান্ট</option><option value="shoes">জুতা</option>
+        <option value="head">মাথা/চুল</option><option value="mask">মাস্ক</option>
+        <option value="backpack">ব্যাকপ্যাক</option><option value="gunskin">গান স্কিন</option><option value="evo">ইভো গান</option>
+        <option value="parachute">প্যারাশুট</option><option value="skyboard">স্কাইবোর্ড</option>
+        <option value="pet">পেট</option><option value="emote">ইমোট</option><option value="banner">ব্যানার/ফ্রেম</option>
+      </select>
+      <select id="stGun">${guns.map(g=>`<option value="${g}">${g.toUpperCase()}</option>`).join("")}</select>
+      <select id="stPattern">
+        <option value="flames">আগুন</option><option value="galaxy">গ্যালাক্সি</option>
+        <option value="stripes">ডোরা</option><option value="camo">ক্যামো</option>
+        <option value="gold">সোনালি</option><option value="neon">নিয়ন</option>
+        <option value="plain">সাধারণ</option>
+      </select>
+      <select id="stRarity">
+        <option value="epic">এপিক</option><option value="rare">রেয়ার</option>
+        <option value="legendary">লেজেন্ডারি</option><option value="common">সাধারণ</option>
+      </select>
+      <input id="stCoins" type="number" value="1000" aria-label="কয়েন দাম">
+      <input id="stDia" type="number" value="0" aria-label="ডায়মন্ড দাম">
+    </div>
+    <button class="primary" id="stPub">প্রকাশ করো (Vault + Store)</button>
+  </div>
+  <div class="card"><h2>আমার ডিজাইন (${c.items.length})</h2>
+    ${c.items.map(it=>`<div class="item">
+      <span class="sw" style="background:linear-gradient(135deg,${esc(it.primary)},${esc(it.secondary)})"></span>
+      <div class="grow"><b>${esc(it.name)}</b><span>${esc(it.cat)} • ${it.priceCoins} কয়েন • ${it.published?"প্রকাশিত":"লুকানো"}</span></div>
+      <button class="small" data-toggle="${esc(it.id)}">${it.published?"লুকাও":"প্রকাশ"}</button>
+      <button class="small" data-dup="${esc(it.id)}">${ic("copy","sm")}</button>
+      <button class="small red" data-del="${esc(it.id)}">মুছো</button>
+    </div>`).join("")||'<p class="sub">এখনো কোনো ডিজাইন নেই</p>'}
+  </div>`;
+}
+function eventsHtml(){
+  const c=content();
+  const cf=cfg();const lr=cf.loginRewards||[];const pr=cf.passRewards||{};const lc=cf.luckCosts||{};
+  return `<div class="card"><h2>${ic("party")} নতুন ইভেন্ট দাও</h2>
+    <input id="evT" placeholder="ইভেন্টের নাম (যেমন: ঈদ ধামাকা)">
+    <div class="grid2">
+      <select id="evM"><option value="kills">কিল করো</option><option value="matches">ম্যাচ খেলো</option><option value="wins">BOOYAH জেতো</option></select>
+      <input id="evTarget" type="number" value="20" aria-label="টার্গেট">
+      <input id="evCoins" type="number" value="1000" aria-label="কয়েন পুরস্কার">
+      <input id="evTok" type="number" value="20" aria-label="ইভো টোকেন পুরস্কার">
+    </div>
+    <button class="primary" id="evPub">ইভেন্ট প্রকাশ করো</button>
+    ${c.events.map(ev=>`<div class="item"><div class="grow"><b>${esc(ev.title)}</b>
+      <span>${esc(ev.mission)} ${ev.target} • ${ev.rewardCoins} কয়েন • ${ev.rewardTokens} টোকেন • ${ev.published?"চলছে":"বন্ধ"}</span></div>
+      <button class="small" data-evtoggle="${esc(ev.id)}">${ev.published?"বন্ধ করো":"চালু করো"}</button></div>`).join("")}
+  </div>
+  <div class="card"><h2>${ic("clock")} লগইন পুরস্কার (৭ দিন, ডায়মন্ড)</h2>
+    <div class="grid3">${[0,1,2,3,4,5,6].map(i=>`<div><label>দিন ${i+1}</label><input id="lr${i}" type="number" value="${lr[i]!=null?lr[i]:5}"></div>`).join("")}</div>
+    <button class="amber" id="lrSave" style="width:100%;margin-top:10px">সেভ করো</button>
+  </div>
+  <div class="card"><h2>${ic("ticket")} BOOYAH PASS পুরস্কার</h2>
+    <div class="grid2">
+      <div><label>১০ ম্যাচে কয়েন</label><input id="pass10" type="number" value="${pr["pass-10"]!=null?pr["pass-10"]:500}"></div>
+      <div><label>২৫ ম্যাচে ডায়মন্ড</label><input id="pass25" type="number" value="${pr["pass-25"]!=null?pr["pass-25"]:50}"></div>
+      <div><label>প্রতিদিন ফ্রি ডায়মন্ড</label><input id="dailyDia" type="number" value="${cf.dailyDiamonds!=null?cf.dailyDiamonds:5}"></div>
+    </div>
+    <button class="amber" id="passSave" style="width:100%;margin-top:10px">সেভ করো</button>
+  </div>
+  <div class="card"><h2>${ic("star")} Luck Royale দাম (ডায়মন্ড)</h2>
+    <div class="grid2">
+      <div><label>Evo Vault ১ স্পিন</label><input id="luckEvo" type="number" value="${lc.evo!=null?lc.evo:19}"></div>
+      <div><label>Mask Royale ১ স্পিন</label><input id="luckMask" type="number" value="${lc.mask!=null?lc.mask:25}"></div>
+      <div><label>Faded Wheel ১ স্পিন</label><input id="luckFaded" type="number" value="${lc.faded!=null?lc.faded:15}"></div>
+      <div><label>Newbie Ring ১ স্পিন</label><input id="luckNewbie" type="number" value="${lc.newbie!=null?lc.newbie:9}"></div>
+    </div>
+    <button class="amber" id="luckSave" style="width:100%;margin-top:10px">সেভ করো</button>
+  </div>
+  <div class="card"><h2>${ic("cart")} স্টোর দাম বদলাও</h2>
+    <p class="sub">আইটেম আইডি (যেমন bundle:crimson, gunskin:awm-ice) আর নতুন কয়েন দাম। খালি দাম = আগের দাম ফিরবে।</p>
+    <div class="row"><input id="storeId" placeholder="আইটেম আইডি"><input id="storePrice" type="number" placeholder="দাম"></div>
+    <button class="amber" id="storeSave" style="width:100%;margin-top:10px">দাম সেভ করো</button>
+    ${Object.entries(cf.storePrices||{}).map(([id,pr2])=>`<div class="item"><div class="grow"><b>${esc(id)}</b><span>${pr2} কয়েন</span></div></div>`).join("")}
+  </div>
+`;
+}
+function redeemHtml(){
+  const c=content();
+  const bundle=[
+    ...c.items.map(it=>({id:it.id,name:"আমার ডিজাইন: "+it.name})),
+    ...["svd","ak47","mp40","m1887","awm"].map(g=>({id:"evo:"+g,name:"ইভো গান: "+g.toUpperCase()})),
+    ...[["pink","গোলাপি পেট"],["sky","আকাশি পেট"],["leaf","সবুজ পেট"],["gold","সোনালি পেট"],["shadow","ছায়া পেট"]].map(([id,n])=>({id:"pet:"+id,name:"পেট: "+n})),
+  ];
+  return `<div class="card"><h2>${ic("ticket")} নিজের মতো রিডিম কোড বানাও</h2>
+    <p class="sub">নিজের পছন্দের কোড লেখো (যেমন SAFAYET500, EID2026) অথবা প্রিফিক্স দিয়ে অটো বানাও। বানালেই নিজে থেকে গেমে প্রকাশ হয়ে যাবে (ইন্টারনেট চালু রাখো)।</p>
+    <div class="row"><input id="rcCode" placeholder="নিজের কোড (SAFAYET500)" style="text-transform:uppercase">
+    <button class="green" id="rcMake">প্রকাশের জন্য বানাও</button></div>
+    <div class="row"><input id="rcPrefix" placeholder="প্রিফিক্স (SAFAYET)" value="SAFAYET" style="text-transform:uppercase">
+    <input id="rcBulk" type="number" value="1" aria-label="কয়টা কোড">
+    <button class="amber" id="rcAuto">অটো বানাও</button></div>
+    <label>পুরস্কারের বান্ডল</label>
+    <div class="grid2">
+      <input id="rcCoins" type="number" value="500" aria-label="কয়েন">
+      <input id="rcDia" type="number" value="10" aria-label="ডায়মন্ড">
+      <input id="rcTok" type="number" value="20" aria-label="ইভো টোকেন">
+      <input id="rcXp" type="number" value="0" aria-label="XP">
+    </div>
+    <p class="sub" style="margin-top:4px">উপরে: কয়েন, ডায়মন্ড, ইভো টোকেন, XP</p>
+    <label>স্পেশাল আইটেম (টিক দাও)</label>
+    <div id="rcItems">${bundle.map(b=>`<label style="display:flex;gap:8px;align-items:center;font-size:14px;color:#f5f2e8">
+      <input type="checkbox" value="${esc(b.id)}" style="width:auto;margin:0"> ${esc(b.name)}</label>`).join("")}</div>
+    <label>নিয়ম</label>
+    <div class="grid2">
+      <div><label>সর্বোচ্চ ব্যবহার (0=অসীম)</label><input id="rcMax" type="number" value="100"></div>
+      <div><label>মেয়াদ শেষ (খালি=নেই)</label><input id="rcExp" type="datetime-local"></div>
+      <div><label>শুধু এই UID-এর জন্য</label><input id="rcUid" placeholder="খালি = সবাই"></div>
+      <div><label>সর্বনিম্ন লেভেল</label><input id="rcLv" type="number" value="0"></div>
+    </div>
+    <label style="display:flex;gap:8px;align-items:center;font-size:14px;color:#f5f2e8">
+      <input type="checkbox" id="rcOnce" checked style="width:auto;margin:0"> এক অ্যাকাউন্টে একবারই চলবে</label>
+    <input id="rcNote" placeholder="নোট (যেমন: ঈদ স্পেশাল)">
+    <button class="primary" id="pubOnline2">${ic("globe")} গেমে প্রকাশ করো</button>
+  </div>
+  <div class="card"><h2>আমার রিডিম কোড (${c.redeem.length})</h2>
+    ${[...c.redeem].reverse().map(r=>{
+      const uses=(r.usedBy||[]).map(u=>typeof u==="string"?{u,uid:"",at:0}:u);
+      const expired=r.expiresAt&&r.expiresAt<Date.now();
+      const rem=r.maxUses>0?Math.max(0,r.maxUses-(r.used||0)):-1;
+      return `<div class="item"><div class="grow">
+        <b style="letter-spacing:1px">${esc(r.code)} ${r.active===false?"(বন্ধ)":expired?"(মেয়াদ শেষ)":""}</b>
+        <span>${esc(rewardText(r))} • ব্যবহার ${r.used||0}${r.maxUses>0?"/"+r.maxUses:""}${rem>=0?" • বাকি "+rem:" • অসীম"}
+        ${r.expiresAt?" • মেয়াদ "+new Date(r.expiresAt).toLocaleString("bn-BD"):""}
+        ${r.onlyUid?" • শুধু UID "+esc(r.onlyUid):""}${r.minLevel?" • লেভেল "+r.minLevel+"+":""}
+        ${r.note?" • "+esc(r.note):""}</span>
+        ${uses.length?`<span style="display:block">নিয়েছে: ${uses.map(u=>"@"+esc(u.u)).join(", ")}</span>`:""}
+        </div>
+        <button class="small sky" data-copy="${esc(r.code)}">কপি</button>
+        <button class="small" data-poster="${esc(r.code)}">পোস্টার</button>
+        <button class="small" data-rctoggle="${esc(r.code)}">${r.active===false?"চালু":"বন্ধ"}</button>
+        <button class="small red" data-rcdel="${esc(r.code)}">মুছো</button>
+      </div>`;}).join("")||'<p class="sub">এখনো কোনো কোড বানাওনি</p>'}
+  </div>
+  <div class="card"><h2>${ic("save")} কন্টেন্ট ব্যাকআপ</h2>
+    <div class="row"><button class="sky" id="bkCopy">ব্যাকআপ কপি করো</button>
+    <button class="amber" id="bkApply">ব্যাকআপ বসাও</button></div>
+    <textarea id="bkText" rows="3" placeholder="BRCT1.… ব্যাকআপ কোড"></textarea>
+  </div>`;
+}
+function controlHtml(){
+  const cf=cfg();const dis=cf.disabledModes||[];const fl=cf.flags||{};
+  const modes=[["classic","ক্লাসিক BR"],["ranked","র‍্যাংকড"],["clash","ক্ল্যাশ স্কোয়াড"],["lonewolf","লোন উলফ"],["training","ট্রেনিং"],["craft","CRAFT ম্যাপ"]];
+  const tog=(id,label,on)=>`<button class="tog ${on?"on":""}" data-tog="${id}">${label}<span class="pill"></span></button>`;
+  return `<div class="card"><h2>${ic("gamepad")} মোড চালু/বন্ধ</h2>
+    ${modes.map(([id,l])=>tog("mode:"+id,l,!dis.includes(id))).join("")}
+    <p class="sub">বন্ধ মোডে অ্যাডমিন ছাড়া কেউ ঢুকতে পারবে না।</p></div>
+  <div class="card"><h2>${ic("gear")} ফিচার চালু/বন্ধ</h2>
+    ${tog("flag:voice","ভয়েস চ্যাট",fl.voice!==false)}
+    ${tog("flag:friends","বন্ধু সিস্টেম",fl.friends!==false)}
+    ${tog("flag:luck","Luck Royale",fl.luck!==false)}
+    ${tog("noclip","দেয়াল পেরোনো (অ্যাডমিন প্রিসেট)",cf.noclipPreset===true)}</div>
+  <div class="card"><h2>${ic("scope")} লুট ও AWM/স্কোপ</h2>
+    <div class="grid2">
+      <div><label>AWM পাওয়ার হার (0.2–4)</label><input id="ctAwm" type="number" step="0.1" value="${cf.awmRate!=null?cf.awmRate:1}"></div>
+      <div><label>স্কোপ পাওয়ার হার (0.2–4)</label><input id="ctScope" type="number" step="0.1" value="${cf.scopeRate!=null?cf.scopeRate:1}"></div>
+      <div><label>বট কঠিনতা (0.3–2.5)</label><input id="ctSkill" type="number" step="0.1" value="${cf.botSkill!=null?cf.botSkill:1}"></div>
+      <div><label>ম্যাচে প্লেয়ার/বট (4–40)</label><input id="ctTotal" type="number" value="${cf.botTotal!=null?cf.botTotal:20}"></div>
+      <div><label>জোন স্পিড (0.4–3)</label><input id="ctZone" type="number" step="0.1" value="${cf.zoneSpeed!=null?cf.zoneSpeed:1}"></div>
+      <div><label>লুট পরিমাণ (0.3–2.5)</label><input id="ctLoot" type="number" step="0.1" value="${cf.lootRate!=null?cf.lootRate:1}"></div>
+    </div>
+    <label>অ্যাডমিন পাওয়ারে র‍্যাংক পয়েন্ট</label>
+    <select id="ctPowers"><option value="full" ${cf.powersRankMode!=="half"?"selected":""}>পুরো পয়েন্ট</option>
+    <option value="half" ${cf.powersRankMode==="half"?"selected":""}>অর্ধেক পয়েন্ট</option></select>
+    <button class="amber" id="ctSave" style="width:100%;margin-top:10px">সেভ করো</button></div>
+  <div class="card"><h2>${ic("mega")} আপডেট নোটিশ ও ব্যানার</h2>
+    <input id="ctNotice" placeholder="আপডেট নোটিশ (খালি = নেই)" value="${esc(cf.updateNotice||"")}">
+    <div class="row"><div><label>ব্যানার রং</label><input type="color" id="ctBanner" value="${esc(cf.bannerColor||"#f5a623")}"></div>
+    <div><label>সিজন নম্বর</label><input id="ctSeason" type="number" value="${cf.season||1}"></div></div>
+    <button class="amber" id="ctNoticeSave" style="width:100%;margin-top:10px">সেভ করো</button></div>
+  <div class="card"><h2>${ic("trophy")} টুর্নামেন্ট / কাস্টম রুম</h2>
+    <div class="row"><input id="tnCode" placeholder="রুম কোড (খালি = অটো)"><input id="tnPrize" type="number" value="1000" aria-label="পুরস্কার কয়েন"></div>
+    <button class="green" id="tnMake" style="width:100%;margin-top:10px">টুর্নামেন্ট ঘোষণা করো</button>
+    <div class="row" style="margin-top:8px"><input id="tnWinner" placeholder="জয়ীর ইউজারনেম"><button class="amber" id="tnPay">পুরস্কার পাঠাও</button></div></div>
+  <div class="card"><h2>${ic("warn")} সিজন রিসেট</h2>
+    <p class="sub">সবার র‍্যাংক পয়েন্ট ০ হবে (ডেটা কোডে গেমে বসাতে হবে)।</p>
+    <button class="red" id="seasonReset" style="width:100%">র‍্যাংক রিসেট করো</button></div>`;
+}
+function modHtml(){
+  const now=Date.now();const accs=Object.entries(db.accounts);
+  const muted=accs.filter(([,a])=>(a.mutedUntil||0)>now);
+  const banned=accs.filter(([,a])=>(a.bannedUntil||0)>now);
+  const suspicious=accs.map(([u,a])=>({u,sv:saveOf(a)}))
+    .filter(x=>(x.sv.matches||0)>0&&(x.sv.kills||0)>(x.sv.matches||0)*40);
+  const maps=Object.values(db.maps||{});
+  const rooms=Object.values(db.rooms||{});
+  const admins=accs.filter(([,a])=>a.isAdmin);
+  return `<div class="card"><h2>${ic("shield")} মডারেশন</h2>
+    <div class="grid3">
+      <div class="stat"><b>${banned.length}</b><span>ব্যান</span></div>
+      <div class="stat"><b>${muted.length}</b><span>মিউট</span></div>
+      <div class="stat"><b>${(db.blocks||[]).length}</b><span>ব্লক</span></div>
+    </div>
+    ${banned.map(([u,a])=>`<div class="item"><div class="grow"><b>@${esc(u)}</b><span>ব্যান: ${esc(a.banReason||"")} • ${new Date(a.bannedUntil).toLocaleString("bn-BD")} পর্যন্ত</span></div>
+      <button class="small green" data-unban="${esc(u)}">আনব্যান</button></div>`).join("")}
+    ${muted.map(([u,a])=>`<div class="item"><div class="grow"><b>@${esc(u)}</b><span>মিউট: ${esc(a.muteReason||"")}</span></div>
+      <button class="small green" data-unmute="${esc(u)}">আনমিউট</button></div>`).join("")}
+  </div>
+  <div class="card"><h2>${ic("warn")} সন্দেহজনক স্ট্যাটস</h2>
+    ${suspicious.map(x=>`<div class="item"><div class="grow"><b>@${esc(x.u)}</b><span>${x.sv.matches} ম্যাচে ${x.sv.kills} কিল — অস্বাভাবিক</span></div></div>`).join("")||'<p class="sub">কেউ নেই</p>'}
+  </div>
+  <div class="card"><h2>${ic("map")} কাস্টম ম্যাপ (${maps.length})</h2>
+    ${maps.map(m=>`<div class="item"><div class="grow"><b>${esc(m.name||m.code)}</b><span>কোড ${esc(m.code)} • @${esc(m.owner||"")}</span></div>
+      <button class="small red" data-delmap="${esc(m.code)}">মুছো</button></div>`).join("")||'<p class="sub">কোনো ম্যাপ নেই</p>'}
+  </div>
+  <div class="card"><h2>${ic("users")} লাইভ রুম (${rooms.length})</h2>
+    ${rooms.map(r=>`<div class="item"><div class="grow"><b>${esc(r.code)}</b><span>${esc(r.mode||"")} • ${esc(r.status||"")}</span></div>
+      <button class="small red" data-closeroom="${esc(r.code)}">বন্ধ করো</button></div>`).join("")||'<p class="sub">কোনো রুম নেই</p>'}
+  </div>
+  <div class="card"><h2>${ic("crown")} অ্যাডমিনরা (${admins.length})</h2>
+    ${admins.map(([u,a])=>`<div class="item"><div class="grow"><b>${esc(a.displayName||u)}</b><span>@${esc(u)}</span></div></div>`).join("")}
+    <p class="sub">নতুন অ্যাডমিন বানাতে প্লেয়ার ট্যাবে তার মেনু থেকে করো।</p>
+  </div>
+  <div class="card"><h2>${ic("scroll")} অডিট লগ (সব)</h2>
+    ${(db.auditLog||[]).slice(-40).reverse().map(a=>`<div class="item"><div class="grow">
+      <b>${esc(a.action)}</b><span>@${esc(a.admin)} ${esc(a.target||"")} • ${esc(a.detail||"")}${a.at?" • "+new Date(a.at).toLocaleString("bn-BD"):""}</span></div></div>`).join("")||'<p class="sub">খালি</p>'}
+  </div>`;
+}
+function syncHtml(){
+  return `<div class="card"><h2>${ic("sync")} গেমের সঙ্গে সিঙ্ক</h2>
+    <p class="sub">অ্যাডমিন অ্যাপ v${ADMIN_VERSION} • গেম v1.7.9<br>গিফট/ডিজাইন/ইভেন্ট/কোড/কন্ট্রোল অনলাইনে প্রকাশ হয়। ডেটা কোড ব্যাকআপ আর ব্যান/র‍্যাংকের মতো সরাসরি বদলের জন্য: গেমের সেটিংস → অ্যাডমিন ট্যাবে বসাও।</p>
+    <label>সার্ভার URL (নিজস্ব সার্ভার)</label>
+    <div class="row"><input id="srvUrl" placeholder="https://headshot-royale.onrender.com"
+      value="${esc(localStorage.getItem("br-server-url")||"https://headshot-royale.onrender.com")}">
+    <button class="green" id="srvCheck">চেক</button></div>
+    <p class="sub" id="srvStatus"></p>
+    <div class="row" style="margin-top:8px"><button class="sky" id="bkFile">${ic("save")} ব্যাকআপ ফাইল</button>
+    <button id="rollbackBtn">${ic("sync")} আগের প্রকাশে ফিরো</button></div>
+    <button class="amber" id="expBtn" style="width:100%;margin-top:10px">${ic("copy")} নতুন ডেটা কোড কপি করো</button>
+    <textarea id="expOut" rows="3" readonly placeholder="কোড এখানে আসবে"></textarea>
+  </div>
+  <div class="card"><h2>গেম থেকে নতুন ডেটা আনো</h2>
+    <textarea id="imp2" rows="3" placeholder="গেম থেকে কপি করা কোড বসাও"></textarea>
+    <div class="row"><button class="sky" id="paste2">${ic("copy")} পেস্ট করো</button>
+    <button class="green" id="imp2Btn">ডেটা আপডেট করো</button></div>
+    <p class="sub" style="margin-top:8px">সাবধান: নতুন ডেটা আনলে এখানকার আগের বদল মুছে যাবে। আগে এখানকার কাজ গেমে পাঠিয়ে নাও।</p>
+  </div>
+  <div class="card"><h2>${ic("scroll")} অডিট লগ</h2>
+    ${(db.auditLog||[]).slice(-15).reverse().map(a=>`<div class="item"><div class="grow">
+      <b>${esc(a.action)}</b><span>@${esc(a.admin)} ${esc(a.target||"")} • ${esc(a.detail||"")}</span></div></div>`).join("")||'<p class="sub">খালি</p>'}
+  </div>`+otaCardHtml();
+}
+function bindPage(){
+  document.querySelectorAll("[data-tab]").forEach(b=>b.onclick=()=>{tab=b.dataset.tab;render();});
+  if(tab==="topup")bindTopup();
+  const pubBtn=$("pubBtn");if(pubBtn)pubBtn.onclick=publishContentOnline;
+  // spectate live tick: renew watch, refresh list/status, ask directory
+  clearInterval(specTickTimer);specTickTimer=0;
+  if(tab==="spectate"){
+    if(!specWatch){specRequestDirectory();void specServerPollList();}
+    let tickN=0;
+    specTickTimer=setInterval(()=>{
+      if(tab!=="spectate"||!me){clearInterval(specTickTimer);specTickTimer=0;return;}
+      tickN++;
+      if(specWatch){
+        if(Date.now()-specWatch.sentAt>8000)specSendWatch();
+        if(tickN%5===0)void specServerPollWatch();
+        if(Date.now()-specLastBodyAt>900)specRenderWatch();
+        else specDrawCanvases();
+      }else if(tickN%5===0){
+        if(tickN%25===0)specRequestDirectory();
+        if(tickN%15===0)void specServerPollList();
+        specRenderList();
+      }
+    },200);
+    if(specWatch){
+      specRenderWatch();
+      const back=$("specBack");if(back)back.onclick=stopSpectate;
+      const exit=$("specExit");if(exit)exit.onclick=stopSpectate;
+      const prev=$("specPrev");if(prev)prev.onclick=()=>specSwitch(-1);
+      const next=$("specNext");if(next)next.onclick=()=>specSwitch(1);
+      const listBtn=$("specListBtn");
+      if(listBtn)listBtn.onclick=()=>{specShowList=!specShowList;specRenderWatch();};
+      const zb=$("specZoomBtn");
+      if(zb)zb.onclick=()=>{specZoom=!specZoom;zb.textContent=specZoom?"পুরো ম্যাপ":"কাছে";specDrawCanvases();};
+    }else{
+      bindSpecBtns();
+      const search=$("specSearch");
+      if(search)search.oninput=()=>{specSearch=search.value;specRenderList();};
+      const uidBtn=$("specUidBtn");
+      if(uidBtn)uidBtn.onclick=()=>{
+        const uid=($("specUid").value||"").replace(/\D/g,"");
+        if(uid.length!==8){toast("UID হবে ৮ সংখ্যার");return;}
+        const dir=specDir.get(uid);
+        startSpectate(uid,dir?dir.username:"",dir?dir.displayName:"UID "+uid);
+      };
+    }
+  }
+  if(tab==="dash"){
+    $("logoutBtn").onclick=()=>{specWatch=null;specState=null;me=null;localStorage.removeItem("br-admin-me");render();};
+    $("qaAnn").onclick=()=>{const t=$("annT");t.scrollIntoView({behavior:"smooth"});t.focus();};
+    $("qaGift").onclick=()=>openGiftSheet("");
+    $("qaMaint").onclick=()=>{
+      const cf=cfg();const on=!(cf.maintenance&&cf.maintenance.on);
+      saveCfg({maintenance:{on,message:(cf.maintenance||{}).message||""}});
+      toast(on?"মেইনটেন্যান্স চালু — গেমে প্রকাশ হচ্ছে":"মেইনটেন্যান্স বন্ধ — গেমে প্রকাশ হচ্ছে");render();
+    };
+    $("tokBtn").onclick=()=>{
+      const n=Math.max(1,parseInt($("tokN").value)||0);
+      db.rewardMail=[...(db.rewardMail||[]),{id:Math.random().toString(16).slice(2,10),toUser:"",
+        title:"ইভো টোকেন উপহার",body:n+"টা ইভো টোকেন পেয়েছ! WEAPON পেজে ইভো গান লেভেল আপ করো।",
+        coins:0,diamonds:0,item:"evotoken:"+n,createdAt:Date.now()}];
+      audit("send_tokens","সবাই",n+" টোকেন");save();autoPublish();
+      toast("সবাইকে "+n+" টোকেন পাঠানো হয়েছে — গেমে প্রকাশ হচ্ছে");
+    };
+    const gc=$("gcSave");
+    if(gc)gc.onclick=()=>{
+      let cfg={};try{cfg=JSON.parse(db.gameConfig||"{}");}catch(e){}
+      cfg.botSkill=parseFloat($("gcSkill").value)||1;
+      cfg.botTotal=parseInt($("gcTotal").value)||20;
+      cfg.zoneSpeed=parseFloat($("gcZone").value)||1;
+      cfg.lootRate=parseFloat($("gcLoot").value)||1;
+      cfg.maintenance={on:$("gcMaint").value==="on",message:$("gcMaintMsg").value.trim()};
+      db.gameConfig=JSON.stringify(cfg);audit("game_control","","");save();autoPublish();
+      toast("গেম কন্ট্রোল সেভ হয়েছে — গেমে প্রকাশ হচ্ছে");
+    };
+    $("annBtn").onclick=()=>{
+      const t=$("annT").value.trim();if(!t){toast("শিরোনাম দাও");return;}
+      db.announcements=[...(db.announcements||[]),{id:Math.random().toString(16).slice(2,10),
+        title:t,body:$("annB").value.trim(),expiresAt:0,createdAt:Date.now()}];
+      audit("announce","",t);save();autoPublish();
+      toast("ঘোষণা তৈরি — গেমে প্রকাশ হচ্ছে");render();
+    };
+  }
+  if(tab==="players"){
+    specRequestDirectory();void specServerPollList();
+    const refresh=()=>{
+      const q=$("pq").value.trim().toLowerCase();
+      $("plist").innerHTML=filteredPlayers(q).map(([u,a])=>playerRow(u,a)).join("")||'<p class="sub">পাওয়া যায়নি</p>';
+      bindPlayerBtns();
+    };
+    $("pq").oninput=refresh;
+    document.querySelectorAll("[data-pfilter]").forEach(b=>b.onclick=()=>{pFilter=b.dataset.pfilter;render();});
+    $("pSort").onchange=e=>{pSort=e.target.value;refresh();};
+    $("bulkGift").onclick=()=>openGiftSheet("");
+    $("exportPlayers").onclick=()=>{
+      const lines=Object.entries(db.accounts).map(([u,a])=>{const sv=saveOf(a);
+        return "@"+u+" UID "+(a.uid||"-")+" Lv."+levelOf(sv)+" "+(sv.coins||0)+" কয়েন "+(sv.wins||0)+" জয় "+(sv.kills||0)+" কিল";});
+      clipCopy(lines.join("\n"));toast(lines.length+" প্লেয়ারের লিস্ট কপি হয়েছে");
+    };
+    bindPlayerBtns();
+  }
+  if(tab==="studio"){
+    const prev=()=>{
+      const p=$("stP").value,s=$("stS").value,a=$("stA").value,pat=$("stPattern").value;
+      $("stPrev").style.background=pat==="galaxy"?`radial-gradient(circle at 30% 30%, ${a}, ${p} 55%, ${s})`
+        :pat==="stripes"?`repeating-linear-gradient(45deg, ${p} 0 12px, ${s} 12px 24px, ${a} 24px 28px)`
+        :`linear-gradient(135deg, ${p}, ${s})`;
+      $("stPrev").style.boxShadow=`0 0 22px ${a}88`;
+    };
+    ["stP","stS","stA","stPattern"].forEach(id=>$(id).oninput=prev);prev();
+    $("stPub").onclick=()=>{
+      const name=$("stName").value.trim();if(!name){toast("নাম দাও");return;}
+      const c=content();
+      const item={id:"custom:"+Date.now().toString(36),cat:$("stCat").value,name,
+        rarity:$("stRarity").value,priceCoins:Math.max(0,parseInt($("stCoins").value)||0),
+        priceDiamonds:Math.max(0,parseInt($("stDia").value)||0),
+        primary:$("stP").value,secondary:$("stS").value,accent:$("stA").value,
+        pattern:$("stPattern").value,glow:true,published:true};
+      if(item.cat==="gunskin"||item.cat==="evo")item.gun=$("stGun").value;
+      c.items.push(item);saveContent(c);audit("content_studio",item.id,name);save();
+      toast("প্রকাশ হয়েছে: "+name+" — গেমে প্রকাশ হচ্ছে");render();
+    };
+    document.querySelectorAll("[data-toggle]").forEach(b=>b.onclick=()=>{
+      const c=content();const it=c.items.find(x=>x.id===b.dataset.toggle);
+      if(it)it.published=!it.published;saveContent(c);render();
+    });
+    document.querySelectorAll("[data-del]").forEach(b=>b.onclick=()=>{
+      confirmSheet("ডিজাইনটা মুছে ফেলবে? যারা কিনেছে তাদের কাছে থেকে যাবে।","মুছো",()=>{
+        const c=content();c.items=c.items.filter(x=>x.id!==b.dataset.del);saveContent(c);render();
+      });
+    });
+    document.querySelectorAll("[data-dup]").forEach(b=>b.onclick=()=>{
+      const c=content();const it=c.items.find(x=>x.id===b.dataset.dup);if(!it)return;
+      c.items.push({...it,id:"custom:"+Date.now().toString(36),name:it.name+" (কপি)",published:false});
+      saveContent(c);toast("কপি তৈরি — লুকানো আছে, প্রকাশ করলে যাবে");render();
+    });
+  }
+  if(tab==="events"){
+    $("evPub").onclick=()=>{
+      const t=$("evT").value.trim();if(!t){toast("ইভেন্টের নাম দাও");return;}
+      const c=content();
+      c.events.push({id:Date.now().toString(36),title:t,color:"#a855f7",mission:$("evM").value,
+        target:Math.max(1,parseInt($("evTarget").value)||1),
+        rewardCoins:Math.max(0,parseInt($("evCoins").value)||0),rewardDiamonds:0,
+        rewardTokens:Math.max(0,parseInt($("evTok").value)||0),rewardItem:"",published:true,endsAt:0});
+      saveContent(c);audit("event_create","",t);save();
+      toast("ইভেন্ট প্রকাশ হয়েছে — গেমে প্রকাশ হচ্ছে");render();
+    };
+    document.querySelectorAll("[data-evtoggle]").forEach(b=>b.onclick=()=>{
+      const c=content();const ev=c.events.find(x=>x.id===b.dataset.evtoggle);
+      if(ev)ev.published=!ev.published;saveContent(c);render();
+    });
+    $("lrSave").onclick=()=>{
+      saveCfg({loginRewards:[0,1,2,3,4,5,6].map(i=>Math.max(0,parseInt($("lr"+i).value)||0))});
+      toast("লগইন পুরস্কার সেভ — গেমে প্রকাশ হচ্ছে");
+    };
+    $("passSave").onclick=()=>{
+      const cf=cfg();
+      saveCfg({passRewards:{...(cf.passRewards||{}),
+        "pass-10":Math.max(0,parseInt($("pass10").value)||0),
+        "pass-25":Math.max(0,parseInt($("pass25").value)||0)},
+        dailyDiamonds:Math.max(0,parseInt($("dailyDia").value)||0)});
+      toast("PASS পুরস্কার সেভ — গেমে প্রকাশ হচ্ছে");
+    };
+    $("luckSave").onclick=()=>{
+      const cf=cfg();
+      saveCfg({luckCosts:{...(cf.luckCosts||{}),
+        evo:Math.max(0,parseInt($("luckEvo").value)||0),
+        mask:Math.max(0,parseInt($("luckMask").value)||0),
+        faded:Math.max(0,parseInt($("luckFaded").value)||0),
+        newbie:Math.max(0,parseInt($("luckNewbie").value)||0)}});
+      toast("Luck দাম সেভ — গেমে প্রকাশ হচ্ছে");
+    };
+    $("storeSave").onclick=()=>{
+      const id=$("storeId").value.trim();if(!id){toast("আইটেম আইডি দাও");return;}
+      const cf=cfg();const prices={...(cf.storePrices||{})};
+      const v=parseInt($("storePrice").value);
+      if(isNaN(v))delete prices[id];else prices[id]=Math.max(0,v);
+      saveCfg({storePrices:prices});toast("স্টোর দাম সেভ — গেমে প্রকাশ হচ্ছে");render();
+    };
+  }
+  if(tab==="redeem"){
+    const makeCode=code=>({
+      code,
+      coins:Math.max(0,parseInt($("rcCoins").value)||0),
+      diamonds:Math.max(0,parseInt($("rcDia").value)||0),
+      tokens:Math.max(0,parseInt($("rcTok").value)||0),
+      xp:Math.max(0,parseInt($("rcXp").value)||0),
+      item:"",
+      items:[...document.querySelectorAll("#rcItems input:checked")].map(x=>x.value).slice(0,12),
+      maxUses:Math.max(0,parseInt($("rcMax").value)||0),
+      used:0,usedBy:[],
+      expiresAt:$("rcExp").value?new Date($("rcExp").value).getTime():0,
+      active:true,oncePerAccount:$("rcOnce").checked,
+      onlyUid:$("rcUid").value.trim(),
+      minLevel:Math.max(0,parseInt($("rcLv").value)||0),
+      note:$("rcNote").value.trim(),createdAt:Date.now(),
+    });
+    $("rcMake").onclick=()=>{
+      const code=$("rcCode").value.trim().toUpperCase();
+      if(code.length<8){toast("কোডটা ছোট — হ্যাকার অনুমান করতে পারে। ৮+ অক্ষরের কোড দাও");return;}
+      if(!/^[A-Z0-9][A-Z0-9-]{2,23}$/.test(code)){
+        toast("কোডে শুধু ইংরেজি অক্ষর, সংখ্যা আর - চলবে (3–24 অক্ষর)");return;}
+      const c=content();
+      if(c.redeem.some(r=>r.code.toUpperCase()===code)){toast("এই কোডটা আগেই আছে");return;}
+      c.redeem.push(makeCode(code));saveContent(c);audit("redeem_create","",code);save();
+      toast("কোড তৈরি: "+code+" — গেমে প্রকাশ হচ্ছে");render();
+    };
+    $("rcAuto").onclick=()=>{
+      const chars="ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+      const prefix=($("rcPrefix").value.toUpperCase().replace(/[^A-Z0-9-]/g,"").slice(0,12))||"GIFT";
+      const n=Math.max(1,Math.min(50,parseInt($("rcBulk").value)||1));
+      const c=content();const taken=new Set(c.redeem.map(r=>r.code.toUpperCase()));
+      const made=[];
+      while(made.length<n){
+        const code=prefix+"-"+Array.from({length:8},()=>chars[Math.floor(Math.random()*chars.length)]).join("");
+        if(taken.has(code))continue;taken.add(code);made.push(makeCode(code));
+      }
+      c.redeem.push(...made);saveContent(c);audit("redeem_create","",made.map(m=>m.code).join(","));save();
+      toast(n+"টা কোড তৈরি: "+made.map(m=>m.code).join(", "));render();
+    };
+    $("pubOnline2").onclick=publishContentOnline;
+    document.querySelectorAll("[data-copy]").forEach(b=>b.onclick=()=>clipCopy(b.dataset.copy));
+    document.querySelectorAll("[data-poster]").forEach(b=>b.onclick=()=>{
+      const r=content().redeem.find(x=>x.code===b.dataset.poster);
+      if(r){clipCopy(posterText(r));toast("পোস্টারের লেখা কপি হয়েছে — YouTube/Facebook-এ বসাও");}
+    });
+    document.querySelectorAll("[data-rctoggle]").forEach(b=>b.onclick=()=>{
+      const c=content();const r=c.redeem.find(x=>x.code===b.dataset.rctoggle);
+      if(r)r.active=r.active===false;saveContent(c);render();
+      toast("বদল হয়েছে — গেমে প্রকাশ হচ্ছে");
+    });
+    document.querySelectorAll("[data-rcdel]").forEach(b=>b.onclick=()=>{
+      confirmSheet('"'+esc(b.dataset.rcdel)+'" কোডটা মুছে ফেলবে?',"মুছো",()=>{
+        const c=content();c.redeem=c.redeem.filter(x=>x.code!==b.dataset.rcdel);
+        saveContent(c);audit("redeem_delete","",b.dataset.rcdel);save();render();
+      });
+    });
+    $("bkCopy").onclick=()=>{
+      const code="BRCT1."+btoa(unescape(encodeURIComponent(JSON.stringify(content()))));
+      $("bkText").value=code;clipCopy(code);toast("ব্যাকআপ কোড কপি হয়েছে");
+    };
+    $("bkApply").onclick=()=>{
+      confirmSheet("ব্যাকআপ থেকে সব ডিজাইন/ইভেন্ট/কোড ফিরিয়ে আনবে?","ফিরিয়ে আনো",()=>{
+        try{
+          const raw=decodeURIComponent(escape(atob($("bkText").value.trim().replace(/^BRCT1\./,""))));
+          const o=JSON.parse(raw);
+          saveContent({items:o.items||[],events:o.events||[],redeem:o.redeem||[]});
+          toast("ব্যাকআপ ফিরিয়ে আনা হয়েছে ✓");render();
+        }catch(e){toast("ব্যাকআপ কোডটা ঠিক নেই");}
+      });
+    };
+  }
+  if(tab==="sync"){
+    bindOtaCard();
+    $("expBtn").onclick=()=>{const code=exportCode();$("expOut").value=code;clipCopy(code);};
+    $("paste2").onclick=()=>{const v=clipPaste();if(v)$("imp2").value=v;else toast("ক্লিপবোর্ড খালি");};
+    $("imp2Btn").onclick=()=>{
+      confirmSheet("নতুন ডেটা আনলে এখানকার আগের বদল মুছে যাবে। ঠিক আছে?","ডেটা আনো",()=>{
+        try{importCode($("imp2").value);
+          if(!db.accounts[me]||!db.accounts[me].isAdmin){me=null;localStorage.removeItem("br-admin-me");}
+          toast("ডেটা আপডেট হয়েছে!");render();
+        }catch(e){toast("কোডটা ঠিক নেই");}
+      });
+    };
+    $("srvCheck").onclick=async()=>{
+      const url=$("srvUrl").value.trim().replace(/\/$/,"");
+      try{localStorage.setItem("br-server-url",url);}catch(e){}
+      if(!url){$("srvStatus").textContent="URL খালি — আগের রিলে চলছে।";return;}
+      $("srvStatus").textContent="";
+      try{
+        const r=await fetch(url+"/health");const j=await r.json();
+        $("srvStatus").textContent=j.ok?("● সার্ভার অনলাইন • "+j.players+" প্লেয়ার • "+j.online+" অনলাইন"):"○ অফলাইন";
+      }catch(e){$("srvStatus").textContent="○ অফলাইন";}
+    };
+    $("bkFile").onclick=()=>{
+      const blob=new Blob([JSON.stringify(db)],{type:"application/json"});
+      const a=document.createElement("a");a.href=URL.createObjectURL(blob);
+      a.download="headshot-royale-admin-backup.json";a.click();
+      setTimeout(()=>URL.revokeObjectURL(a.href),4000);
+      toast("ব্যাকআপ ফাইল তৈরি");
+    };
+    $("rollbackBtn").onclick=()=>{
+      let h=[];try{h=JSON.parse(localStorage.getItem("br-admin-history")||"[]");}catch(e){}
+      if(!h.length){toast("আগের প্রকাশের কপি নেই");return;}
+      const last=h[h.length-1];
+      confirmSheet("আগের প্রকাশে ("+new Date(last.at).toLocaleString("bn-BD")+") ফিরে যাবে?","ফিরে যাও",()=>{
+        db.customContent=last.customContent;db.gameConfig=last.gameConfig;
+        audit("rollback","","");save();autoPublish();
+        toast("আগের প্রকাশে ফিরে গেছে — গেমে প্রকাশ হচ্ছে");render();
+      });
+    };
+  }
+  if(tab==="control"){
+    document.querySelectorAll("[data-tog]").forEach(b=>b.onclick=()=>{
+      const cf=cfg();const [kind,id]=b.dataset.tog.split(":");
+      if(kind==="noclip"){saveCfg({noclipPreset:!(cfg().noclipPreset===true)});}
+      else if(kind==="mode"){
+        const dis=new Set(cf.disabledModes||[]);
+        if(dis.has(id))dis.delete(id);else dis.add(id);
+        saveCfg({disabledModes:[...dis]});
+      }else{
+        const fl={voice:true,friends:true,luck:true,...(cf.flags||{})};
+        fl[id]=!fl[id];saveCfg({flags:fl});
+      }
+      toast("সেভ হয়েছে — গেমে প্রকাশ হচ্ছে");render();
+    });
+    $("ctSave").onclick=()=>{
+      saveCfg({
+        awmRate:parseFloat($("ctAwm").value)||1,
+        scopeRate:parseFloat($("ctScope").value)||1,
+        botSkill:parseFloat($("ctSkill").value)||1,
+        botTotal:parseInt($("ctTotal").value)||20,
+        zoneSpeed:parseFloat($("ctZone").value)||1,
+        lootRate:parseFloat($("ctLoot").value)||1,
+        powersRankMode:$("ctPowers").value,
+      });
+      toast("কন্ট্রোল সেভ — গেমে প্রকাশ হচ্ছে");
+    };
+    $("ctNoticeSave").onclick=()=>{
+      saveCfg({updateNotice:$("ctNotice").value.trim(),bannerColor:$("ctBanner").value,
+        season:Math.max(1,parseInt($("ctSeason").value)||1)});
+      toast("নোটিশ সেভ — গেমে প্রকাশ হচ্ছে");
+    };
+    $("tnMake").onclick=()=>{
+      const code=($("tnCode").value.trim().toUpperCase()||Math.random().toString(36).slice(2,8).toUpperCase());
+      const prize=Math.max(0,parseInt($("tnPrize").value)||0);
+      db.announcements=[...(db.announcements||[]),{id:Math.random().toString(16).slice(2,10),
+        title:"টুর্নামেন্ট! রুম কোড: "+code,
+        body:"কাস্টম রুমে কোড বসিয়ে ঢোকো। জয়ীর পুরস্কার "+prize+" কয়েন!",
+        expiresAt:0,createdAt:Date.now()}];
+      audit("tournament",code,prize+" কয়েন");save();autoPublish();
+      clipCopy(code);
+      infoSheet("trophy","টুর্নামেন্ট তৈরি","<p class=\"sub\">রুম কোড: <b style=\"font-size:22px;color:#fbbf24\">"+esc(code)+"</b> (কপি হয়েছে)<br>ঘোষণা গেমে প্রকাশ হচ্ছে। জয়ী ঠিক হলে নিচে ইউজারনেম বসিয়ে পুরস্কার পাঠাও।</p>");
+      render();
+    };
+    $("tnPay").onclick=()=>{
+      const u=$("tnWinner").value.trim().toLowerCase();
+      if(!u){toast("জয়ীর ইউজারনেম দাও");return;}
+      const prize=Math.max(0,parseInt($("tnPrize").value)||0);
+      sendGiftMail(u,prize,0,"","টুর্নামেন্ট পুরস্কার","অভিনন্দন! টুর্নামেন্ট জিতে "+prize+" কয়েন পেয়েছ!");
+    };
+    $("seasonReset").onclick=()=>{
+      confirmSheet("সবার র‍্যাংক পয়েন্ট ০ করে দেবে?","রিসেট করো",()=>{
+        Object.values(db.accounts).forEach(a=>{const sv=saveOf(a);sv.rankPoints=0;a.saveJson=JSON.stringify(sv);});
+        audit("season_reset","","");save();
+        toast("র‍্যাংক রিসেট হয়েছে — ডেটা কোডে গেমে বসাও");render();
+      });
+    };
+  }
+  if(tab==="mod"){
+    document.querySelectorAll("[data-unban]").forEach(b=>b.onclick=()=>{
+      const a=db.accounts[b.dataset.unban];a.bannedUntil=0;a.banReason="";
+      audit("unban",b.dataset.unban,"");save();toast("আনব্যান হয়েছে — ডেটা কোডে গেমে বসাও");render();
+    });
+    document.querySelectorAll("[data-unmute]").forEach(b=>b.onclick=()=>{
+      const a=db.accounts[b.dataset.unmute];a.mutedUntil=0;a.muteReason="";
+      audit("unmute",b.dataset.unmute,"");save();toast("আনমিউট হয়েছে — ডেটা কোডে গেমে বসাও");render();
+    });
+    document.querySelectorAll("[data-delmap]").forEach(b=>b.onclick=()=>{
+      confirmSheet("ম্যাপটা মুছে ফেলবে?","মুছো",()=>{
+        if(db.maps)delete db.maps[b.dataset.delmap];
+        audit("delete_map",b.dataset.delmap,"");save();toast("ম্যাপ মোছা হয়েছে");render();
+      });
+    });
+    document.querySelectorAll("[data-closeroom]").forEach(b=>b.onclick=()=>{
+      confirmSheet("রুমটা বন্ধ করে দেবে?","বন্ধ করো",()=>{
+        if(db.rooms)delete db.rooms[b.dataset.closeroom];
+        audit("close_room",b.dataset.closeroom,"");save();toast("রুম বন্ধ হয়েছে");render();
+      });
+    });
+  }
+}
+const GIFT_ITEMS=[
+  ["vault:bundle:crimson","বান্ডল: লাল যোদ্ধা"],["vault:bundle:jungle","বান্ডল: জঙ্গল ফাইটার"],
+  ["vault:bundle:ocean","বান্ডল: নীল সৈনিক"],["vault:gunskin:awm-ice","AWM বরফ স্কিন"],
+  ["vault:gunskin:svd-gold","SVD সোনালি স্কিন"],["vault:gunskin:ak47-fire","AK47 আগুন স্কিন"],
+  ["vault:skyboard:neon","স্কাইবোর্ড: নিয়ন"],["vault:skyboard:dragon","স্কাইবোর্ড: ড্রাগন"],
+  ["vault:parachute:galaxy","প্যারাশুট: গ্যালাক্সি"],["vault:parachute:gold","প্যারাশুট: সোনালি"],
+  ["vault:emote:dance","ইমোট: নাচ"],["vault:emote:spin","ইমোট: ঘূর্ণি নাচ"],
+  ["pet:gold","পেট: সোনালি ড্রাগন"],["pet:shadow","পেট: ছায়া ড্রাগন"],["pet:sky","পেট: আকাশ ড্রাগন"],
+];
+async function sendGiftMail(toUser,coins,diamonds,item,title,body){
+  db.rewardMail=[...(db.rewardMail||[]),{id:Math.random().toString(16).slice(2,10),
+    toUser,title,body,coins,diamonds,item,createdAt:Date.now()}];
+  audit("gift",toUser||"সবাই",(coins?coins+" কয়েন ":"")+(diamonds?diamonds+" ডায়মন্ড ":"")+item);
+  save();buildBundle();
+  const ok=await publishBundle(false);
+  toast(ok?"গিফট পাঠানো হয়েছে ✓ লবিতে ঢুকলেই মেইলে পাবে"
+    :"গিফট সেভ হয়েছে — ইন্টারনেট চালু হলেই প্রকাশ হবে");
+  return ok;
+}
+function openGiftSheet(u){
+  const custom=content().items.map(it=>["vault:"+it.id,"আমার ডিজাইন: "+it.name]);
+  openSheet(sheetHead("gift",u?("@"+esc(u)+"-কে গিফট"):"সবাইকে গিফট")+
+  '<label>কী দেবে?</label><select id="gfType">'+
+  '<option value="coins">কয়েন</option><option value="diamonds">ডায়মন্ড</option>'+
+  '<option value="tokens">ইভো টোকেন</option><option value="xp">XP / লেভেল</option>'+
+  '<option value="item">আইটেম (বান্ডল/স্কিন/পেট/বোর্ড)</option></select>'+
+  '<div id="gfAmtWrap"><label>পরিমাণ</label><input id="gfAmt" type="number" value="1000"></div>'+
+  '<div id="gfItemWrap" style="display:none"><label>আইটেম বাছো</label><select id="gfItem">'+
+  [...GIFT_ITEMS,...custom].map(([id,n])=>'<option value="'+esc(id)+'">'+esc(n)+"</option>").join("")+"</select></div>"+
+  '<p class="sub" style="margin-top:8px">গিফট মেইলে যাবে — প্লেয়ার লবিতে ঢুকে মেইল থেকে নেবে।</p>'+
+  '<button class="primary" id="gfSend">'+ic("gift")+" গিফট পাঠাও</button>",
+  sh=>{
+    const type=sh.querySelector("#gfType");
+    type.onchange=()=>{
+      const isItem=type.value==="item";
+      sh.querySelector("#gfAmtWrap").style.display=isItem?"none":"block";
+      sh.querySelector("#gfItemWrap").style.display=isItem?"block":"none";
+    };
+    sh.querySelector("#gfSend").onclick=async()=>{
+      const amt=Math.max(0,parseInt(sh.querySelector("#gfAmt").value)||0);
+      let coins=0,diamonds=0,item="",what="";
+      if(type.value==="coins"){coins=amt;what=amt+" কয়েন";}
+      else if(type.value==="diamonds"){diamonds=amt;what=amt+" ডায়মন্ড";}
+      else if(type.value==="tokens"){item="evotoken:"+amt;what=amt+" ইভো টোকেন";}
+      else if(type.value==="xp"){item="xp:"+amt;what=amt+" XP";}
+      else{item=sh.querySelector("#gfItem").value;what="স্পেশাল আইটেম";}
+      if(!coins&&!diamonds&&!item){toast("পরিমাণ দাও");return;}
+      closeSheet();
+      await sendGiftMail(u,coins,diamonds,item,"অ্যাডমিন উপহার",what+" পেয়েছ!");
+      render();
+    };
+  });
+}
+function amountSheet(icon,title,label,def,onOk){
+  openSheet(sheetHead(icon,title)+'<label>'+label+'</label><input id="amVal" type="number" value="'+def+'">'+
+  '<button class="primary" id="amOk">'+ic("check")+" ঠিক আছে</button>",
+  sh=>{sh.querySelector("#amOk").onclick=()=>{
+    const v=parseInt(sh.querySelector("#amVal").value);
+    if(isNaN(v)){toast("সংখ্যা দাও");return;}
+    closeSheet();onOk(v);
+  };});
+}
+function openPlayerMenu(u){
+  const a=db.accounts[u];if(!a)return;
+  const sv=saveOf(a);const now=Date.now();
+  const banned=(a.bannedUntil||0)>now,muted=(a.mutedUntil||0)>now;
+  const friends=(db.friendships||[]).filter(([x,y])=>x===u||y===u).map(([x,y])=>x===u?y:x);
+  const btn=(act,icon,label)=>'<button class="menuBtn" data-mact="'+act+'">'+ic(icon)+label+"</button>";
+  openSheet(sheetHead("users",esc(a.displayName||u)+' <span class="sub">@'+esc(u)+"</span>")+
+  '<p class="sub">UID '+esc(a.uid||"-")+" • Lv."+levelOf(sv)+" • "+(sv.coins||0)+" কয়েন • "+(sv.diamonds||0)+" ডায়মন্ড<br>"+
+  (sv.matches||0)+" ম্যাচ • "+(sv.wins||0)+" জয় • "+(sv.kills||0)+" কিল • র‍্যাংক "+(sv.rankPoints||0)+" পয়েন্ট<br>"+
+  "বন্ধু: "+friends.length+" জন"+(a.lastSeen?" • শেষ অনলাইন "+new Date(a.lastSeen).toLocaleString("bn-BD"):"")+"</p>"+
+  (()=>{
+    const live=specLiveOf(u,a);
+    const reason=specReason(live?live.status:"offline",!!live);
+    return '<button class="menuBtn" data-mact="spec" '+(reason?"disabled":"")+'>'
+      +ic("eye")+"স্পেক্ট করো"
+      +(reason?' <span class="specReason" style="display:inline">'+esc(reason)+"</span>":"")
+      +"</button>";
+  })()+
+  btn("gift","gift","গিফট পাঠাও")+
+  btn("mail","mail","মেইল পাঠাও")+
+  btn("level","star","লেভেল / XP সেট")+
+  btn("rank","trophy","র‍্যাংক পয়েন্ট সেট")+
+  btn("coins","coin","কয়েন যোগ/কমাও")+
+  btn("diamonds","diamond","ডায়মন্ড যোগ/কমাও")+
+  btn("tokens","bolt","ইভো টোকেন দাও")+
+  btn("ban","ban",banned?"আনব্যান করো":"ব্যান করো")+
+  btn("mute","mute",muted?"আনমিউট করো":"মিউট করো")+
+  btn("logout","lock","জোর করে লগআউট")+
+  btn("reset","key","পাসওয়ার্ড রিসেট কোড")+
+  btn("admin","crown",a.isAdmin?"অ্যাডমিন সরাও":"অ্যাডমিন বানাও")+
+  btn("friends","users","বন্ধুদের তালিকা"),
+  sh=>{
+    sh.querySelectorAll("[data-mact]").forEach(b=>b.onclick=()=>{
+      const act=b.dataset.mact;
+      const editSave=fn=>{const s2=saveOf(a);fn(s2);a.saveJson=JSON.stringify(s2);save();};
+      if(act==="spec"){closeSheet();startSpectate(a.uid||"",u,a.displayName||u);return;}
+      if(act==="gift"){openGiftSheet(u);return;}
+      if(act==="mail"){
+        openSheet(sheetHead("mail","@"+esc(u)+"-কে মেইল")+
+        '<input id="mlT" placeholder="শিরোনাম"><input id="mlB" placeholder="লেখা">'+
+        '<button class="primary" id="mlSend">'+ic("mail")+" পাঠাও</button>",
+        sh2=>{sh2.querySelector("#mlSend").onclick=async()=>{
+          const t=sh2.querySelector("#mlT").value.trim();if(!t){toast("শিরোনাম দাও");return;}
+          closeSheet();await sendGiftMail(u,0,0,"",t,sh2.querySelector("#mlB").value.trim());
+        };});
+        return;
+      }
+      if(act==="level"){amountSheet("star","লেভেল সেট","নতুন লেভেল",levelOf(sv),v=>{
+        editSave(s2=>{s2.xp=Math.max(0,(Math.max(1,v)-1)*100-(s2.matches||0)*20);});
+        audit("set_level",u,String(v));save();toast("লেভেল "+v+" — ডেটা কোডে গেমে বসাও");render();});return;}
+      if(act==="rank"){amountSheet("trophy","র‍্যাংক পয়েন্ট","পয়েন্ট",sv.rankPoints||0,v=>{
+        editSave(s2=>{s2.rankPoints=Math.max(0,v);});
+        audit("set_rank",u,String(v));save();toast("র‍্যাংক সেট — ডেটা কোডে গেমে বসাও");render();});return;}
+      if(act==="coins"||act==="diamonds"){amountSheet(act==="coins"?"coin":"diamond",
+        act==="coins"?"কয়েন যোগ/কমাও":"ডায়মন্ড যোগ/কমাও","পরিমাণ (কমাতে মাইনাস দাও)",100,v=>{
+        editSave(s2=>{s2[act]=Math.max(0,(s2[act]||0)+v);});
+        audit("grant_"+act,u,String(v));save();toast("হয়ে গেছে — ডেটা কোডে গেমে বসাও");render();});return;}
+      if(act==="tokens"){amountSheet("bolt","ইভো টোকেন","কয়টা টোকেন?",20,async v=>{
+        closeSheet();await sendGiftMail(u,0,0,"evotoken:"+Math.max(0,v),"ইভো টোকেন উপহার",v+"টা ইভো টোকেন পেয়েছ!");});return;}
+      if(act==="ban"){
+        if(banned){a.bannedUntil=0;a.banReason="";audit("unban",u,"");save();closeSheet();toast("আনব্যান হয়েছে — ডেটা কোডে গেমে বসাও");render();return;}
+        openSheet(sheetHead("ban","@"+esc(u)+"-কে ব্যান")+
+        '<label>কত দিন?</label><select id="banDays"><option value="1">১ দিন</option><option value="7" selected>৭ দিন</option><option value="30">৩০ দিন</option><option value="365">১ বছর</option></select>'+
+        '<input id="banReason" placeholder="কারণ (প্লেয়ার দেখবে)">'+
+        '<button class="primary" id="banOk">'+ic("ban")+" ব্যান করো</button>",
+        sh2=>{sh2.querySelector("#banOk").onclick=()=>{
+          a.bannedUntil=Date.now()+parseInt(sh2.querySelector("#banDays").value)*86400000;
+          a.banReason=sh2.querySelector("#banReason").value.trim()||"অ্যাডমিন ব্যান";
+          audit("ban",u,a.banReason);save();closeSheet();
+          toast("ব্যান হয়েছে — ডেটা কোডে গেমে বসাও");render();
+        };});
+        return;
+      }
+      if(act==="mute"){
+        if(muted){a.mutedUntil=0;a.muteReason="";audit("unmute",u,"");save();closeSheet();toast("আনমিউট হয়েছে — ডেটা কোডে গেমে বসাও");render();return;}
+        a.mutedUntil=now+7*86400000;a.muteReason="অ্যাডমিন মিউট";
+        audit("mute",u,"7 দিন");save();closeSheet();toast("৭ দিন মিউট — ডেটা কোডে গেমে বসাও");render();return;
+      }
+      if(act==="logout"){
+        confirmSheet("@"+esc(u)+"-কে সব ডিভাইস থেকে লগআউট করবে?","লগআউট করো",()=>{
+          if(db.sessions)Object.keys(db.sessions).forEach(k=>{
+            const sess=db.sessions[k];
+            if(sess===u||(sess&&sess.username===u))delete db.sessions[k];
+          });
+          audit("force_logout",u,"");save();toast("লগআউট হয়েছে — ডেটা কোডে গেমে বসাও");
+        });return;
+      }
+      if(act==="reset"){
+        const chars="ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+        const code=Array.from({length:10},()=>chars[Math.floor(Math.random()*chars.length)]).join("");
+        const salt=Math.random().toString(16).slice(2,18);
+        a.recoverySalt=salt;a.recoveryHash=hashSecret(normCode(code),salt);
+        if(db.sessions)Object.keys(db.sessions).forEach(k=>{
+          const sess=db.sessions[k];
+          if(sess===u||(sess&&sess.username===u))delete db.sessions[k];
+        });
+        audit("reset_password",u,"");save();clipCopy(code);
+        infoSheet("key","নতুন রিকভারি কোড","<p class=\"sub\">@"+esc(u)+"-এর কোড (কপি হয়েছে):<br><b style=\"font-size:24px;color:#fbbf24;letter-spacing:2px\">"+code+"</b><br>শুধু তাকেই দাও। গেমে লগইন → রিকভারি দিয়ে নতুন পাসওয়ার্ড বসাবে। ডেটা কোডে গেমে বসাতে হবে।</p>");
+        return;
+      }
+      if(act==="admin"){
+        if(u===me){toast("নিজের অ্যাডমিন নিজে সরাতে পারবে না");return;}
+        confirmSheet(a.isAdmin?("@"+esc(u)+"-এর অ্যাডমিন সরাবে?"):("@"+esc(u)+"-কে অ্যাডমিন বানাবে?"),
+          a.isAdmin?"সরাও":"অ্যাডমিন বানাও",()=>{
+            a.isAdmin=!a.isAdmin;audit(a.isAdmin?"promote":"demote",u,"");save();
+            toast("হয়ে গেছে — ডেটা কোডে গেমে বসাও");render();
+          });return;
+      }
+      if(act==="friends"){
+        infoSheet("users","@"+esc(u)+"-এর বন্ধু ("+friends.length+")",
+          '<p class="sub">'+(friends.map(f=>"@"+esc(f)).join(", ")||"কেউ নেই")+"</p>");
+        return;
+      }
+    });
+  });
+}
+function bindPlayerBtns(){
+  document.querySelectorAll("[data-act]").forEach(b=>b.onclick=()=>{
+    const u=b.dataset.u;if(!db.accounts[u])return;
+    if(b.dataset.act==="gift")openGiftSheet(u);
+    else if(b.dataset.act==="spec")startSpectate(db.accounts[u].uid||"",u,db.accounts[u].displayName||u);
+    else openPlayerMenu(u);
+  });
+}
+// OTA gate: render only if the head loader did not swap in a newer bundle
+Promise.resolve(window.__OTA_GATE__).then(swapped=>{
+  if(swapped)return;
+  otaMarkBooted();
+  render();
+  if(me){
+    startResponder();
+    if(db&&db.contentPendingPublish)void publishBundle(false);
+    if(!otaAutoChecked){otaAutoChecked=true;setTimeout(()=>void otaCheck(false),2500);}
+  }
+});
+</script>
+</body>
+</html>

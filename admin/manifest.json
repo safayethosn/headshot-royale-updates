@@ -1,10 +1,10 @@
 {
   "app": "headshot-royale",
   "channel": "admin",
-  "version": "1.3.2",
-  "size": 165006,
-  "sha256": "5a96fbdaa2c5fa3fda5bc3b4b02f558af25fcf284152156b725180a7c483bf61",
-  "url": "bundle-1.3.2.html",
-  "notes": "প্রথম OTA আপডেট টেস্ট: থার্ড-পারসন স্পেক্টেট + APK ছাড়া আপডেট সিস্টেম চালু হলো।",
-  "sig": "323e2821067b6cdd85f8e739aa1503162b0660cd2359cc331eaf9a2637dac0c7"
+  "version": "1.3.3",
+  "size": 176028,
+  "sha256": "2a69c0bee4378004ce017d146a2c81eb227f30ce65cfa35be1cab857258b0b3a",
+  "url": "bundle-1.3.3.html",
+  "notes": "টপ আপ অর্ডার ট্যাব: পেন্ডিং অর্ডার Approve/Reject, পেমেন্ট নম্বর ও প্যাকের দাম সেটিংস।",
+  "sig": "93e022c64382d9b45dc2bde4008863203d15fbec93f74ac1555343fe749795f4"
 }
